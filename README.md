@@ -4,8 +4,10 @@ A local Bluetooth Low Energy (BLE) integration for DEWALT Tool Connect tags. It 
 
 Built by Ciarán Trevino ([@ciaran-png](https://github.com/ciaran-png)).
 
-[![Open your Home Assistant instance and open this repository in HACS.](https://my.home-assistant.io/badges/hacs_repository.svg)](https://my.home-assistant.io/redirect/hacs_repository/?owner=ciaran-png&repository=ha-dewalt-toolconnect&category=integration)
+<!-- ha-marketplace:exclude-start -->
+[![Open your Home Assistant instance and open this repository in the Marketplace.](https://my.home-assistant.io/badges/marketplace_repository.svg)](https://my.home-assistant.io/redirect/marketplace_repository/?owner=ciaran-png&repository=ha-dewalt-toolconnect&category=integration)
 [![Open your Home Assistant instance and start setting up DEWALT Tool Connect.](https://my.home-assistant.io/badges/config_flow_start.svg)](https://my.home-assistant.io/redirect/config_flow_start/?domain=dewalt_toolconnect)
+<!-- ha-marketplace:exclude-end -->
 
 ## Supported hardware
 
@@ -16,28 +18,33 @@ Built by Ciarán Trevino ([@ciaran-png](https://github.com/ciaran-png)).
 
 You need Home Assistant 2026.11 or newer, the Bluetooth integration, and at least one Bluetooth adapter or ESPHome Bluetooth proxy in range of the tag. Identify and commissioning also need a scanner that can open connections (a local adapter, or an ESPHome proxy with active connections turned on).
 
+<!-- ha-marketplace:exclude-start -->
 ## Install
 
-### HACS, one click
+### Marketplace, one click
 
-1. Click this button. Home Assistant opens the repository in HACS (say yes if HACS asks to add it), choose **Download**, then restart Home Assistant.
+1. Click this button. Home Assistant opens the repository in the Marketplace. Until the catalog lists it, the Marketplace first offers to add it, and the first time it asks you to connect GitHub. Say yes. Choose **Install**, check the version, and choose **Install** again. A first install needs no restart.
 
-   [![Open your Home Assistant instance and open this repository in HACS.](https://my.home-assistant.io/badges/hacs_repository.svg)](https://my.home-assistant.io/redirect/hacs_repository/?owner=ciaran-png&repository=ha-dewalt-toolconnect&category=integration)
+   [![Open your Home Assistant instance and open this repository in the Marketplace.](https://my.home-assistant.io/badges/marketplace_repository.svg)](https://my.home-assistant.io/redirect/marketplace_repository/?owner=ciaran-png&repository=ha-dewalt-toolconnect&category=integration)
 
-2. After the restart, hold the tag's button for 3 to 5 seconds until the blue LED blinks. Home Assistant finds it by itself and shows it under **Settings > Devices & services > Discovered**; click **Add** and pick one of the setup options below. You can also start it yourself:
+2. When the install finishes, Home Assistant opens the setup page. To have the tag found instead, hold its button for 3 to 5 seconds until the blue LED blinks. It shows up under **Settings > Devices & services > Discovered**; click **Add** and pick one of the setup options below. You can also start it yourself:
 
    [![Open your Home Assistant instance and start setting up DEWALT Tool Connect.](https://my.home-assistant.io/badges/config_flow_start.svg)](https://my.home-assistant.io/redirect/config_flow_start/?domain=dewalt_toolconnect)
 
-### HACS, by hand
+### Marketplace, by hand
 
-1. In HACS, open the menu and choose **Custom repositories**.
-2. Add `https://github.com/ciaran-png/ha-dewalt-toolconnect` with the type **Integration**.
-3. Install **DEWALT Tool Connect**, then restart Home Assistant.
+1. Go to **Settings > Marketplace**.
+2. In the upper-right corner, choose **Add from link**.
+3. Enter `ciaran-png/ha-dewalt-toolconnect` and choose **Add**. The first time, the Marketplace asks you to connect GitHub.
+4. Open **DEWALT Tool Connect**, choose **Install**, then **Install** again.
+
+Home Assistant before 2026.11, with HACS, can't install this release. It needs 2026.11 or newer, and from 2026.11 the Marketplace replaces HACS.
 
 ### Manual
 
 1. Copy `custom_components/dewalt_toolconnect/` into `/config/custom_components/` on your Home Assistant host.
 2. Restart Home Assistant.
+<!-- ha-marketplace:exclude-end -->
 
 ## Set up a tag
 
