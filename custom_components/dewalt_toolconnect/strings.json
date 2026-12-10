@@ -1,0 +1,113 @@
+{
+  "config": {
+    "flow_title": "{name}",
+    "step": {
+      "user": {
+        "description": "Choose a DEWALT Tool Connect tag that Home Assistant can hear.",
+        "data": {
+          "address": "Tag"
+        }
+      },
+      "setup": {
+        "title": "Set up {name}",
+        "description": "Choose how to add this tag. Every option gives you the passive sensors. The Identify button needs the tag's 8-character owner password.",
+        "menu_options": {
+          "password": "Enter the existing owner password",
+          "commission": "Commission locally (no cloud)",
+          "passive_only": "Passive sensors only, no password"
+        }
+      },
+      "password": {
+        "title": "Owner password for {name}",
+        "description": "Enter the tag's 8-character owner password. It uses A-Z and 0-9 only.",
+        "data": {
+          "password": "Owner password"
+        }
+      },
+      "commission": {
+        "title": "Commission {name}",
+        "description": "This writes a new random owner password to a factory tag and turns on steady beaconing. It uses no cloud account. Press Submit, then hold the tag's button for 5 to 6 seconds and let go. Holding it for more than 10 seconds powers the tag off. Home Assistant waits up to {wait} seconds for the button press. The password is shown once when commissioning finishes. Write it down then."
+      }
+    },
+    "error": {
+      "invalid_password": "The password must be exactly 8 characters, A-Z and 0-9 only.",
+      "no_button_press": "The tag did not report a button press in time. Try again and hold the button for 5 to 6 seconds.",
+      "not_connectable": "No Bluetooth adapter or proxy that can open connections hears this tag.",
+      "cannot_connect": "Could not connect to the tag. Move a Bluetooth proxy closer and try again.",
+      "commission_failed": "The commissioning writes did not finish and the tag does not report that it is commissioned. Try again. The same owner password is used on every try in this setup.",
+      "status_unreadable": "Could not read whether the tag is already commissioned, so nothing was written. Try again."
+    },
+    "abort": {
+      "already_configured": "This tag is already configured.",
+      "already_in_progress": "Setup for this tag is already in progress.",
+      "no_devices_found": "No DEWALT Tool Connect tags were found.",
+      "not_supported": "This device is not a supported DEWALT Tool Connect tag.",
+      "already_commissioned": "This tag is already commissioned. Nothing was written. Set it up with its existing owner password instead."
+    },
+    "create_entry": {
+      "commissioned": "{name} is commissioned. Its owner password is {password}. Write it down now. It is not shown again. Home Assistant keeps a copy in this entry, but deleting the entry or clearing the password removes that copy, and the tag cannot be unpaired or set up again without the password."
+    }
+  },
+  "options": {
+    "step": {
+      "init": {
+        "title": "Owner password",
+        "description": "A password is stored: {has_password}. Enter a new 8-character password to replace it, leave the field empty to keep it, or tick Clear to remove it. Write the password down before you clear it. The tag cannot be unpaired without it, and nothing can read it back from the tag.",
+        "data": {
+          "password": "New owner password",
+          "clear_password": "Clear the stored password"
+        }
+      }
+    },
+    "error": {
+      "invalid_password": "The password must be exactly 8 characters, A-Z and 0-9 only."
+    }
+  },
+  "entity": {
+    "sensor": {
+      "coin_cell_raw_voltage": {
+        "name": "Coin cell raw voltage"
+      },
+      "cell_health": {
+        "name": "Cell health",
+        "state": {
+          "excellent": "Excellent",
+          "good": "Good",
+          "low": "Low",
+          "critical": "Critical"
+        }
+      },
+      "nearest_scanner": {
+        "name": "Nearest scanner"
+      }
+    },
+    "binary_sensor": {
+      "button_held": {
+        "name": "Button held"
+      },
+      "commissioned": {
+        "name": "Commissioned"
+      }
+    }
+  },
+  "exceptions": {
+    "no_password": {
+      "message": "No owner password is stored for this tag. Add it in the integration options."
+    },
+    "invalid_password": {
+      "message": "The stored owner password is not 8 characters A-Z and 0-9. Update it in the integration options."
+    },
+    "out_of_range": {
+      "message": "The tag is out of range of every Bluetooth adapter or proxy that can connect."
+    },
+    "cannot_connect": {
+      "message": "Could not connect to the tag. Move a Bluetooth proxy closer and try again."
+    },
+    "identify_refused": {
+      "message": "The tag did not accept the Identify command. Check the owner password in the integration options."
+    },
+    "not_commissioned": {
+      "message": "The tag says it is not commissioned, so Identify was not sent. Set it up again or commission it first."
+    }
+  }
+}

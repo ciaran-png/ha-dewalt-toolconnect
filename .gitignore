@@ -1,0 +1,7 @@
+__pycache__/
+*.py[cod]
+.pytest_cache/
+.local-tag.json
+*.jsonl
+*.log
+.DS_Store

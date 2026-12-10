@@ -1,0 +1,179 @@
+"""Identify button for DEWALT Tool Connect tags.
+
+Pressing it opens one short GATT session: connect, run the verified Identify
+sequence, disconnect. Nothing stays connected, so the sealed CR2450 cell is
+not drained between presses.
+"""
+
+from __future__ import annotations
+
+import asyncio
+import logging
+
+from bleak.exc import BleakError
+from bleak_retry_connector import BleakClientWithServiceCache, establish_connection
+
+from homeassistant.components import bluetooth
+from homeassistant.components.button import (
+    ButtonDeviceClass,
+    ButtonEntity,
+    ButtonEntityDescription,
+)
+from homeassistant.core import HomeAssistant
+from homeassistant.exceptions import HomeAssistantError
+from homeassistant.helpers.device_registry import CONNECTION_BLUETOOTH, DeviceInfo
+from homeassistant.helpers.entity_platform import AddConfigEntryEntitiesCallback
+
+from .const import (
+    CONF_ADDRESS,
+    CONF_PASSWORD,
+    CONF_PTI,
+    CONNECT_MAX_ATTEMPTS,
+    DOMAIN,
+    GATT_SESSION_TIMEOUT_SECONDS,
+    IDENTIFY_SECONDS,
+    KEY_IDENTIFY,
+    MANUFACTURER,
+    VERIFIED_GATT_PTI_CODES,
+)
+from .coordinator import DewaltConfigEntry
+from .gatt import identify_tag_rev1
+from .models import decode_manufacturer_data, normalize_password
+
+_LOGGER = logging.getLogger(__name__)
+
+IDENTIFY_DESCRIPTION = ButtonEntityDescription(
+    key=KEY_IDENTIFY,
+    device_class=ButtonDeviceClass.IDENTIFY,
+)
+
+
+async def async_setup_entry(
+    hass: HomeAssistant,
+    entry: DewaltConfigEntry,
+    async_add_entities: AddConfigEntryEntitiesCallback,
+) -> None:
+    """Set up the Identify button for tags with a verified GATT path.
+
+    The button is added only while an owner password is stored. The options
+    flow reloads the entry when a password is added or cleared.
+    """
+    if entry.data.get(CONF_PTI) not in VERIFIED_GATT_PTI_CODES:
+        return
+    if not entry.data.get(CONF_PASSWORD):
+        return
+    async_add_entities([DewaltIdentifyButton(entry)])
+
+
+class DewaltIdentifyButton(ButtonEntity):
+    """Blink the tag's blue LED for 10 seconds."""
+
+    _attr_has_entity_name = True
+    _attr_should_poll = False
+    entity_description = IDENTIFY_DESCRIPTION
+
+    def __init__(self, entry: DewaltConfigEntry) -> None:
+        """Initialize the button."""
+        self._entry = entry
+        address: str = entry.data[CONF_ADDRESS]
+        self._address = address
+        self._attr_unique_id = f"{address}-{KEY_IDENTIFY}"
+        # Same bluetooth connection as the passive entities, so Home Assistant
+        # attaches the button to the same device.
+        self._attr_device_info = DeviceInfo(
+            connections={(CONNECTION_BLUETOOTH, address)},
+            manufacturer=MANUFACTURER,
+            name=entry.title,
+        )
+
+    async def async_press(self) -> None:
+        """Connect, send Identify, and always disconnect."""
+        await async_identify_tag(self.hass, self._entry)
+
+
+async def async_identify_tag(hass: HomeAssistant, entry: DewaltConfigEntry) -> None:
+    """Run one Identify session against the tag behind this entry.
+
+    The password is read at press time so a change in the options flow
+    applies without a reload. It is never logged.
+    """
+    stored = entry.data.get(CONF_PASSWORD)
+    if not stored:
+        raise HomeAssistantError(
+            "No owner password is stored for this tag. Add it in the integration options.",
+            translation_domain=DOMAIN,
+            translation_key="no_password",
+        )
+    try:
+        password = normalize_password(stored)
+    except ValueError as err:
+        raise HomeAssistantError(
+            "The stored owner password is not 8 characters A-Z and 0-9. Update it in the integration options.",
+            translation_domain=DOMAIN,
+            translation_key="invalid_password",
+        ) from err
+
+    address: str = entry.data[CONF_ADDRESS]
+    # Never write c401 or c404 to a factory tag. Refuse when the newest
+    # Tool Connect advert says the tag is not commissioned. No cached advert,
+    # or only the interleaved iBeacon frame, is not evidence either way.
+    last = bluetooth.async_last_service_info(hass, address, connectable=False)
+    newest = (
+        decode_manufacturer_data(last.manufacturer_data, entry.unique_id)
+        if last is not None
+        else None
+    )
+    if newest is not None and not newest.is_commissioned:
+        raise HomeAssistantError(
+            "The tag says it is not commissioned, so Identify was not sent. Set it up again or commission it first.",
+            translation_domain=DOMAIN,
+            translation_key="not_commissioned",
+        )
+
+    ble_device = bluetooth.async_ble_device_from_address(hass, address, connectable=True)
+    if ble_device is None:
+        raise HomeAssistantError(
+            "The tag is out of range of every Bluetooth adapter or proxy that can connect.",
+            translation_domain=DOMAIN,
+            translation_key="out_of_range",
+        )
+
+    coordinator = entry.runtime_data
+    async with coordinator.gatt_lock:
+        try:
+            client = await establish_connection(
+                BleakClientWithServiceCache,
+                ble_device,
+                entry.title,
+                max_attempts=CONNECT_MAX_ATTEMPTS,
+            )
+        except (BleakError, TimeoutError) as err:
+            raise HomeAssistantError(
+                "Could not connect to the tag. Move a Bluetooth proxy closer and try again.",
+                translation_domain=DOMAIN,
+                translation_key="cannot_connect",
+            ) from err
+        try:
+            # Hard cap so a stalled write cannot hold the link open.
+            async with asyncio.timeout(GATT_SESSION_TIMEOUT_SECONDS):
+                await identify_tag_rev1(client, password, seconds=IDENTIFY_SECONDS)
+        except (BleakError, TimeoutError) as err:
+            # Error type only. Never the password.
+            _LOGGER.debug("Identify session for %s failed: %s", entry.title, type(err).__name__)
+            if isinstance(err, TimeoutError) or not client.is_connected:
+                # The link dropped or stalled. That says nothing about the password.
+                raise HomeAssistantError(
+                    "Could not connect to the tag. Move a Bluetooth proxy closer and try again.",
+                    translation_domain=DOMAIN,
+                    translation_key="cannot_connect",
+                ) from err
+            raise HomeAssistantError(
+                "The tag did not accept the Identify command. Check the owner password in the integration options.",
+                translation_domain=DOMAIN,
+                translation_key="identify_refused",
+            ) from err
+        finally:
+            try:
+                await client.disconnect()
+            except (BleakError, TimeoutError):
+                _LOGGER.debug("Disconnect after Identify failed for %s", entry.title)

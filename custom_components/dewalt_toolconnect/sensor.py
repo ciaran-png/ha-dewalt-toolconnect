@@ -1,0 +1,122 @@
+"""Sensors for DEWALT Tool Connect tags."""
+
+from __future__ import annotations
+
+from homeassistant.components.bluetooth.passive_update_processor import (
+    PassiveBluetoothDataProcessor,
+    PassiveBluetoothDataUpdate,
+    PassiveBluetoothEntityKey,
+    PassiveBluetoothProcessorEntity,
+)
+from homeassistant.components.sensor import (
+    SensorDeviceClass,
+    SensorEntity,
+    SensorEntityDescription,
+    SensorStateClass,
+)
+from homeassistant.const import (
+    SIGNAL_STRENGTH_DECIBELS_MILLIWATT,
+    EntityCategory,
+    UnitOfTemperature,
+)
+from homeassistant.core import HomeAssistant
+from homeassistant.helpers.entity_platform import AddConfigEntryEntitiesCallback
+
+from .const import (
+    CELL_HEALTH_OPTIONS,
+    KEY_CELL_HEALTH,
+    KEY_NEAREST_SCANNER,
+    KEY_RAW_VOLTAGE,
+    KEY_SIGNAL_STRENGTH,
+    KEY_TEMPERATURE,
+)
+from .coordinator import DewaltConfigEntry
+from .entity import device_info_for_update
+from .models import TagUpdate, build_sensor_values
+
+SENSOR_DESCRIPTIONS: dict[str, SensorEntityDescription] = {
+    # Ambient temperature, raw byte minus 40, in degrees Fahrenheit (docs/02).
+    KEY_TEMPERATURE: SensorEntityDescription(
+        key=KEY_TEMPERATURE,
+        device_class=SensorDeviceClass.TEMPERATURE,
+        native_unit_of_measurement=UnitOfTemperature.FAHRENHEIT,
+        state_class=SensorStateClass.MEASUREMENT,
+    ),
+    # The raw voltage byte. No volts scale is verified, so no unit is claimed.
+    KEY_RAW_VOLTAGE: SensorEntityDescription(
+        key=KEY_RAW_VOLTAGE,
+        translation_key=KEY_RAW_VOLTAGE,
+        state_class=SensorStateClass.MEASUREMENT,
+        entity_category=EntityCategory.DIAGNOSTIC,
+    ),
+    KEY_CELL_HEALTH: SensorEntityDescription(
+        key=KEY_CELL_HEALTH,
+        translation_key=KEY_CELL_HEALTH,
+        device_class=SensorDeviceClass.ENUM,
+        options=CELL_HEALTH_OPTIONS,
+        entity_category=EntityCategory.DIAGNOSTIC,
+    ),
+    KEY_SIGNAL_STRENGTH: SensorEntityDescription(
+        key=KEY_SIGNAL_STRENGTH,
+        device_class=SensorDeviceClass.SIGNAL_STRENGTH,
+        native_unit_of_measurement=SIGNAL_STRENGTH_DECIBELS_MILLIWATT,
+        state_class=SensorStateClass.MEASUREMENT,
+        entity_category=EntityCategory.DIAGNOSTIC,
+    ),
+    # Name of the adapter or proxy that delivered the best recent advertisement.
+    KEY_NEAREST_SCANNER: SensorEntityDescription(
+        key=KEY_NEAREST_SCANNER,
+        translation_key=KEY_NEAREST_SCANNER,
+    ),
+}
+
+
+def sensor_update_to_bluetooth_data_update(
+    update: TagUpdate,
+) -> PassiveBluetoothDataUpdate[int | str | None]:
+    """Convert a TagUpdate into a passive processor update."""
+    values = build_sensor_values(update)
+    return PassiveBluetoothDataUpdate(
+        devices=device_info_for_update(update),
+        entity_descriptions={
+            PassiveBluetoothEntityKey(key, None): SENSOR_DESCRIPTIONS[key]
+            for key in values
+        },
+        entity_data={
+            PassiveBluetoothEntityKey(key, None): value for key, value in values.items()
+        },
+        # None overrides names restored from storage, so translations apply.
+        entity_names={PassiveBluetoothEntityKey(key, None): None for key in values},
+    )
+
+
+async def async_setup_entry(
+    hass: HomeAssistant,
+    entry: DewaltConfigEntry,
+    async_add_entities: AddConfigEntryEntitiesCallback,
+) -> None:
+    """Set up the DEWALT Tool Connect sensors."""
+    coordinator = entry.runtime_data
+    processor = PassiveBluetoothDataProcessor(sensor_update_to_bluetooth_data_update)
+    entry.async_on_unload(
+        processor.async_add_entities_listener(
+            DewaltToolConnectSensorEntity, async_add_entities
+        )
+    )
+    entry.async_on_unload(
+        coordinator.async_register_processor(processor, SensorEntityDescription)
+    )
+
+
+class DewaltToolConnectSensorEntity(
+    PassiveBluetoothProcessorEntity[
+        PassiveBluetoothDataProcessor[int | str | None, TagUpdate]
+    ],
+    SensorEntity,
+):
+    """A DEWALT Tool Connect sensor."""
+
+    @property
+    def native_value(self) -> int | str | None:
+        """Return the native value."""
+        return self.processor.entity_data.get(self.entity_key)

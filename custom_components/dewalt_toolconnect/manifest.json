@@ -1,0 +1,23 @@
+{
+  "domain": "dewalt_toolconnect",
+  "name": "DEWALT Tool Connect",
+  "bluetooth": [
+    {
+      "connectable": false,
+      "manufacturer_id": 254
+    },
+    {
+      "connectable": false,
+      "service_uuid": "0000face-0000-1000-8000-00805f9b34fb"
+    }
+  ],
+  "codeowners": ["@ciaran-png"],
+  "config_flow": true,
+  "dependencies": ["bluetooth_adapters"],
+  "documentation": "https://github.com/ciaran-png/ha-dewalt-toolconnect",
+  "integration_type": "device",
+  "iot_class": "local_push",
+  "issue_tracker": "https://github.com/ciaran-png/ha-dewalt-toolconnect/issues",
+  "requirements": ["bleak-retry-connector>=4.6.0"],
+  "version": "0.2.0"
+}
