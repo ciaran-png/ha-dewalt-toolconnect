@@ -8,7 +8,7 @@ Built by Ciarán Trevino ([@ciaran-png](https://github.com/ciaran-png)).
 
 | Device | Status |
 |---|---|
-| DEWALT `DCE041` Tool Connect Tag, hardware V1, firmware 01.05.0120 (PTI `FE0201`) | Verified on one real tag. Passive sensors, local commissioning and Identify. |
+| DEWALT `DCE041` Tool Connect Tag, hardware V1, firmware 01.05.0120 (PTI `FE0201`) | Verified on one real tag. Passive sensors. Identify through Home Assistant and an ESPHome Bluetooth proxy. Local commissioning from a computer only, not yet through Home Assistant. |
 | Other Tool Connect devices that send the same advertisement (`DCE041` Rev 2 and 3, `DCE045`, the `DCE042` chip) | Untested. They get passive sensors only: the commissioned flag, the button flag and the raw voltage byte. Those offsets have not been checked on real hardware. |
 
 You need Home Assistant 2026.11 or newer, the Bluetooth integration, and at least one Bluetooth adapter or ESPHome Bluetooth proxy in range of the tag. Identify and commissioning also need a scanner that can open connections (a local adapter, or an ESPHome proxy with active connections turned on).
@@ -48,7 +48,7 @@ This sets up a factory tag without the DeWalt app or account.
 
 If a write fails, a retry in the same setup reuses the same password. If the final write's reply is lost but the tag then advertises that it is commissioned, the entry is created with that password.
 
-Commissioning was verified from a computer over BLE. It has not yet been run through a Home Assistant adapter or an ESPHome proxy, which must also bond with the tag.
+Commissioning was verified from a computer over BLE. It has not yet been run through Home Assistant, either through a local adapter or an ESPHome proxy, so the bonding step from Home Assistant is not yet verified. It needs a person to hold the tag's button, which is why it has not been run unattended.
 
 ## Entities
 
@@ -62,6 +62,8 @@ Commissioning was verified from a computer over BLE. It has not yet been run thr
 | Button held | On while the tag's button is held down. See below. |
 | Commissioned (diagnostic) | On when the tag reports that it is set up. |
 | Identify (button) | Blinks the blue LED for 10 seconds. `DCE041` Rev 1 only, and only while an owner password is stored. |
+
+Identify was verified through Home Assistant on 2026-12-10, on Home Assistant 2026.11.3, through an ESPHome Bluetooth proxy that Home Assistant chose because it heard the tag best. It connected on the first attempt with no bonding, the tag acknowledged every write, and the authentication result read back afterwards was `01`. Nobody was watching the LED during that run, and what `01` means is not documented, so the read-back is the evidence, not a seen blink. Identify through Home Assistant's own local adapter has not been run yet.
 
 Home Assistant only processes an advertisement when its payload changes. The integration re-reads signal strength and the nearest scanner from Home Assistant's own cache every 30 seconds. That uses no radio time and does not wake the tag.
 
@@ -102,7 +104,8 @@ The repository holds no DeWalt source code, firmware or app binaries. DeWalt's o
 
 - Only one tag model and firmware has been tested.
 - How the tag answers a wrong password is not known. The writes may still be acknowledged. Identify reads the tag's authentication result after the password write and logs it at debug level (never the password), so a test with a wrong password can settle this. Until then, enter the password exactly.
-- Commissioning and Identify through a Home Assistant adapter or ESPHome proxy, including the bonding step, are not yet verified.
+- Commissioning through Home Assistant is not yet verified on either path (local adapter or ESPHome proxy), including the bonding step. Identify through Home Assistant is verified through an ESPHome proxy only (2026-12-10, Home Assistant 2026.11.3). Identify through a local adapter is not yet verified.
+- The authentication result read after Identify was `01` with the correct password. What a wrong password returns is still unknown, so `01` cannot yet be called proof of a password match on its own.
 - No conversion from the raw voltage byte to volts.
 - Deleting the integration entry does not unpair the tag.
 

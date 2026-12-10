@@ -19,7 +19,7 @@ How the Home Assistant integration in `custom_components/dewalt_toolconnect/` is
 4. **No Identify on a factory tag.** Identify is refused when the newest Tool Connect advert says the tag is not commissioned.
 5. **Unique per tag.** Entries are keyed by the MAC inside the advert, so random or platform-specific addresses and several proxies still give one device.
 6. **The password stays private.** It is stored in the config entry, shown once after local commissioning, and never logged or put in an error message. Tests check this.
-7. **Verified paths only.** Commissioning and Identify are offered only for `DCE041` Rev 1 (PTI `FE0201`). Other models are passive only.
+7. **Verified paths only.** Commissioning and Identify are offered only for `DCE041` Rev 1 (PTI `FE0201`). Other models are passive only. Through Home Assistant, Identify is verified through an ESPHome Bluetooth proxy (2026-12-10, Home Assistant 2026.11.3, no bonding needed). Identify through a local adapter and commissioning through either path, including bonding with `pair=True`, are not yet verified.
 
 ## Testing without hardware
 

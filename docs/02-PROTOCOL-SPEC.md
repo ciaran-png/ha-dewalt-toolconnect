@@ -56,7 +56,7 @@ The integration treats every row except `DCE041` Rev 1 as passive only: it reads
   - `…c402`: `commission_uuid` (`read, write`: `01` commissioned, `00` unpaired)
   - `…c403`: `first_pairing_date` (`read, write`: 4-byte uint32 LE Unix epoch)
   - `…c404`: `auth_password` (`write`: 8-byte ASCII `[A-Z0-9]{8}` owner password)
-  - `…c405`: `authentication_result` (`read`)
+  - `…c405`: `authentication_result` (`read`: read `01` after an Identify with the correct password on 2026-12-10; the value for a wrong password is not yet known)
   - `…c408`: `beacon_uuid` (`read, write`: 16-byte iBeacon UUID)
   - `…c40b`: `beacon_control` (`read, write`: `01 ff 01` enables steady dual beaconing)
 - **Tag Service (`18ea0000-5b42-11e6-bdf4-0800200c9a66` on Rev 1; `18ea8290-…` on Rev 2+, not verified):**
@@ -65,7 +65,7 @@ The integration treats every row except `DCE041` Rev 1 as passive only: it reads
 ### A. Local Zero-Cloud Commissioning Sequence (Unpaired Tag)
 Before step 2, the integration and `tools/dewalt_ble_probe.py` read `c402` and write nothing unless it reads exactly `00`. Writing a new password over an existing owner password is never attempted.
 
-1. Hold tag button for **5–6 seconds** so `payload[9]` advertises `0x40` (`is_button_pressed = 1`), connect, and complete OS BLE bonding.
+1. Hold tag button for **5–6 seconds** so `payload[9]` advertises `0x40` (`is_button_pressed = 1`), connect, and complete OS BLE bonding. Verified from a computer only. Bonding from Home Assistant (local adapter or ESPHome proxy) is not yet verified.
 2. Write **`c404` (`auth_password`)** = 8-byte ASCII `[A-Z0-9]{8}` owner-generated password.
 3. Read **`c403` (`first_pairing_date`)**; if zero, write `<uint32_le unix_timestamp>`.
 4. Write **`c408` (`beacon_uuid`)** = 16-byte UUID.
@@ -76,6 +76,8 @@ Before step 2, the integration and `tools/dewalt_ble_probe.py` read `c402` and w
 1. Connect on next advertisement (`~6 s` interval) and write **`c401` (`pairing_control`)** = `01`.
 2. Write **`c404` (`auth_password`)** = `<8-byte ASCII owner password>`.
 3. Write **`18ea0001-…` (`identify`)** = `0a 00` (`uint16_le = 10` seconds) → disconnect.
+
+Verified from a computer, and on 2026-12-10 through Home Assistant 2026.11.3 and an ESPHome Bluetooth proxy: the connection needed no bonding, every write was acknowledged, and `c405` read `01` afterwards. Not yet run through Home Assistant's own local adapter.
 
 ### C. Clean Factory Unpair (Return to Warehouse Sleep)
 1. Connect and write **`c404` (`auth_password`)** = `<8-byte ASCII owner password>`.
