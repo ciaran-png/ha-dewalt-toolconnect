@@ -48,7 +48,7 @@ This sets up a factory tag without the DeWalt app or account.
 
 If a write fails, a retry in the same setup reuses the same password. If the final write's reply is lost but the tag then advertises that it is commissioned, the entry is created with that password.
 
-Commissioning was verified from a computer over BLE. It has not yet been run through Home Assistant, either through a local adapter or an ESPHome proxy, so the bonding step from Home Assistant is not yet verified. It needs a person to hold the tag's button, which is why it has not been run unattended.
+Commissioning was verified from a computer over BLE. It has not yet been run through Home Assistant, either through a local adapter or an ESPHome proxy, so the bonding step from Home Assistant is not yet verified. It needs a person to hold the tag's button during setup.
 
 ## Entities
 
