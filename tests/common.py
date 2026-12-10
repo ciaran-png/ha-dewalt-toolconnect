@@ -51,4 +51,11 @@ def capture_integration_logs() -> Iterator[list[logging.LogRecord]]:
 
 def leaked(records: list[logging.LogRecord], secret: str) -> list[str]:
     """Return the formatted log lines that contain the secret."""
-    return [r.getMessage() for r in records if secret in r.getMessage()]
+    lines = []
+    for r in records:
+        text = r.getMessage()
+        if r.exc_info:
+            text += "\n" + logging.Formatter().formatException(r.exc_info)
+        if secret in text:
+            lines.append(text)
+    return lines

@@ -7,7 +7,7 @@ import logging
 from typing import Any
 import uuid
 
-from bleak.exc import BleakError
+from bleak.exc import BleakCharacteristicNotFoundError, BleakError
 from bleak_retry_connector import BleakClientWithServiceCache, establish_connection
 
 from homeassistant.components import bluetooth
@@ -283,9 +283,28 @@ class DewaltToolConnectConfigFlow(ConfigFlow, domain=DOMAIN):
         wrote = False
         try:
             async with asyncio.timeout(GATT_SESSION_TIMEOUT_SECONDS):
-                # Read c402 before any write. A read error or an unknown
-                # value means no writes.
-                state = await read_commissioned_rev1(client)
+                # Read c402 before any write. 01 or an unknown value means
+                # no writes. A lost link, a timeout or a missing c402 also
+                # means no writes.
+                try:
+                    state = await read_commissioned_rev1(client)
+                except BleakCharacteristicNotFoundError:
+                    raise
+                except BleakError as err:
+                    if not client.is_connected:
+                        raise
+                    # The tag answered but refused the read. Seen through an
+                    # ESPHome proxy: a factory tag refuses c402 with GATT
+                    # error 8 (insufficient authorization). The advert that
+                    # opened this session reported "not commissioned" with the
+                    # button held, which is the same fact, so go on.
+                    _LOGGER.debug(
+                        "c402 read refused for %s (%s); the advert reported not "
+                        "commissioned with the button held",
+                        self._title,
+                        err,
+                    )
+                    state = False
                 if state is None:
                     _LOGGER.debug("Commissioned state of %s is unknown", self._title)
                     return "status_unreadable"
@@ -296,8 +315,14 @@ class DewaltToolConnectConfigFlow(ConfigFlow, domain=DOMAIN):
                     client, self._password, beacon_uuid=self._beacon_uuid
                 )
             return True
-        except (BleakError, TimeoutError):
-            _LOGGER.debug("Commissioning session failed for %s", self._title)
+        except (BleakError, TimeoutError) as err:
+            _LOGGER.debug(
+                "Commissioning session failed for %s: %s: %s",
+                self._title,
+                type(err).__name__,
+                err,
+                exc_info=True,
+            )
             if not wrote:
                 return "status_unreadable"
         finally:

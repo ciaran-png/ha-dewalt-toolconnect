@@ -11,7 +11,7 @@ import ha_stubs
 
 ha_stubs.install()
 
-from bleak.exc import BleakError  # noqa: E402
+from bleak.exc import BleakCharacteristicNotFoundError, BleakError  # noqa: E402
 from common import (  # noqa: E402
     ADV_ADDRESS,
     APPLE,
@@ -246,12 +246,62 @@ class TestCommission(unittest.IsolatedAsyncioTestCase):
         self.wait.assert_not_called()
         self.connect.assert_not_called()
 
-    async def test_unreadable_c402_writes_nothing(self) -> None:
-        self.c402 = BleakError("read failed")
+    async def test_refused_c402_read_goes_on_from_the_advert(self) -> None:
+        # Seen through an ESPHome proxy: the factory tag refuses the c402 read
+        # (GATT error 8) and the link stays up. The button-held advert already
+        # said "not commissioned", so the verified writes run.
+        self.c402 = BleakError("Bluetooth GATT Error handle=13 error=8")
+        result = await self.flow.async_step_commission({})
+        self.assertEqual(result["type"], "create_entry")
+        self.assertEqual(result["data"]["password"], TEST_PASSWORD)
+        self.assertEqual(self.writes[0], (REV1_AUTH_PASSWORD_UUID, TEST_PASSWORD.encode()))
+        self.assertEqual(self.writes[-1], (REV1_COMMISSION_UUID, b"\x01"))
+        self.client.disconnect.assert_awaited_once()
+        # The confirm wait never ran: the writes were acknowledged.
+        self.assertEqual(self.wait.await_count, 1)
+
+    async def test_c402_read_error_after_link_loss_writes_nothing(self) -> None:
+        async def _drop(char):
+            self.client.is_connected = False
+            raise BleakError("disconnected")
+
+        self.client.read_gatt_char.side_effect = _drop
+        result = await self.flow.async_step_commission({})
+        self.assertEqual(result["errors"], {"base": "status_unreadable"})
+        self.assertEqual(self.writes, [])
+        self.assertFalse(self.flow._writes_attempted)
+        self.client.disconnect.assert_awaited_once()
+
+    async def test_missing_c402_writes_nothing(self) -> None:
+        self.c402 = BleakCharacteristicNotFoundError(REV1_COMMISSION_UUID)
         result = await self.flow.async_step_commission({})
         self.assertEqual(result["errors"], {"base": "status_unreadable"})
         self.assertEqual(self.writes, [])
         self.client.disconnect.assert_awaited_once()
+
+    async def test_c402_read_timeout_writes_nothing(self) -> None:
+        self.c402 = TimeoutError()
+        result = await self.flow.async_step_commission({})
+        self.assertEqual(result["errors"], {"base": "status_unreadable"})
+        self.assertEqual(self.writes, [])
+        self.client.disconnect.assert_awaited_once()
+
+    async def test_refused_c402_read_still_never_writes_over_01_or_unknown(self) -> None:
+        # The fallback covers only a refused read. A successful read of 01 or
+        # of an unknown value keeps its no-write outcome.
+        for value, expected in (
+            (b"\x01", {"type": "abort", "reason": "already_commissioned"}),
+            (b"\x02", None),
+        ):
+            with self.subTest(value=value):
+                self.c402 = value
+                self.writes.clear()
+                result = await _run(self.flow.async_step_commission({}))
+                if expected is None:
+                    self.assertEqual(result["errors"], {"base": "status_unreadable"})
+                else:
+                    self.assertEqual(result, expected)
+                self.assertEqual(self.writes, [])
 
     async def test_empty_or_unexpected_c402_writes_nothing(self) -> None:
         for value in (b"", b"\x02", b"\x00\x00"):
@@ -341,6 +391,11 @@ class TestCommission(unittest.IsolatedAsyncioTestCase):
         self.wait.side_effect = [None, TimeoutError]
         with capture_integration_logs() as records:
             result = await self.flow.async_step_commission({})
+            # A refused c402 read logs the error and a traceback.
+            self.c402 = BleakError("Bluetooth GATT Error handle=13 error=8")
+            self.fail_on[REV1_BEACON_UUID] = BleakError("refused")
+            self.wait.side_effect = [None, TimeoutError]
+            await self.flow.async_step_commission({})
             self.connect.side_effect = BleakError("boom")
             self.wait.side_effect = None
             await self.flow.async_step_commission({})

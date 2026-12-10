@@ -87,7 +87,9 @@ async def read_commissioned_rev1(client: BleakClient) -> bool | None:
     docs/02 section 3 lists c402 as readable: 01 commissioned, 00 unpaired.
     Returns True for exactly 01, False for exactly 00, and None for anything
     else (an empty or unexpected value). None means the state is unknown and
-    the caller must not write. Read errors propagate for the same reason.
+    the caller must not write. Read errors propagate; the config flow
+    treats a refused read on a live link as "not commissioned" only because
+    the advert that opened the session already said so.
     """
     value = bytes(await client.read_gatt_char(REV1_COMMISSION_UUID))
     if value == b"\x01":
