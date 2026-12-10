@@ -2,6 +2,8 @@
 
 A local Bluetooth Low Energy (BLE) integration for DEWALT Tool Connect tags. It reads the tag's advertisements passively, so you get temperature, a battery reading, a button flag and rough room presence in Home Assistant. With the tag's owner password it can also blink the tag's blue Identify LED. Everything stays on your network. There is no cloud account and no cloud call.
 
+Built by Ciarán Trevino ([@ciaran-png](https://github.com/ciaran-png)).
+
 ## Supported hardware
 
 | Device | Status |
@@ -107,6 +109,7 @@ The repository holds no DeWalt source code, firmware or app binaries. DeWalt's o
 ## Development
 
 ```bash
+pip install bleak bleak-retry-connector voluptuous
 python -m unittest discover -s tests -p "test_*.py" -v
 ```
 
