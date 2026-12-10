@@ -4,6 +4,9 @@ A local Bluetooth Low Energy (BLE) integration for DEWALT Tool Connect tags. It 
 
 Built by Ciarán Trevino ([@ciaran-png](https://github.com/ciaran-png)).
 
+[![Open your Home Assistant instance and open this repository in HACS.](https://my.home-assistant.io/badges/hacs_repository.svg)](https://my.home-assistant.io/redirect/hacs_repository/?owner=ciaran-png&repository=ha-dewalt-toolconnect&category=integration)
+[![Open your Home Assistant instance and start setting up DEWALT Tool Connect.](https://my.home-assistant.io/badges/config_flow_start.svg)](https://my.home-assistant.io/redirect/config_flow_start/?domain=dewalt_toolconnect)
+
 ## Supported hardware
 
 | Device | Status |
@@ -15,7 +18,17 @@ You need Home Assistant 2026.11 or newer, the Bluetooth integration, and at leas
 
 ## Install
 
-### HACS (custom repository)
+### HACS, one click
+
+1. Click this button. Home Assistant opens the repository in HACS (say yes if HACS asks to add it), choose **Download**, then restart Home Assistant.
+
+   [![Open your Home Assistant instance and open this repository in HACS.](https://my.home-assistant.io/badges/hacs_repository.svg)](https://my.home-assistant.io/redirect/hacs_repository/?owner=ciaran-png&repository=ha-dewalt-toolconnect&category=integration)
+
+2. After the restart, hold the tag's button for 3 to 5 seconds until the blue LED blinks. Home Assistant finds it by itself and shows it under **Settings > Devices & services > Discovered**; click **Add** and pick one of the setup options below. You can also start it yourself:
+
+   [![Open your Home Assistant instance and start setting up DEWALT Tool Connect.](https://my.home-assistant.io/badges/config_flow_start.svg)](https://my.home-assistant.io/redirect/config_flow_start/?domain=dewalt_toolconnect)
+
+### HACS, by hand
 
 1. In HACS, open the menu and choose **Custom repositories**.
 2. Add `https://github.com/ciaran-png/ha-dewalt-toolconnect` with the type **Integration**.
