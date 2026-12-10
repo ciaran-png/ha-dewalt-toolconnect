@@ -65,7 +65,7 @@ The integration treats every row except `DCE041` Rev 1 as passive only: it reads
 ### A. Local Zero-Cloud Commissioning Sequence (Unpaired Tag)
 Before step 2, the integration and `tools/dewalt_ble_probe.py` read `c402` and write nothing if it reads `01` or any value other than `00`. Writing a new password over an existing owner password is never attempted.
 
-Through an ESPHome Bluetooth proxy, a factory tag refuses this `c402` read with GATT error 8 (insufficient authorization), seen twice on 2026-12-10. When the read is refused and the link is still up, the integration relies on the advertisement that opened the session, which reported the button held and the tag not commissioned, and goes on to step 2. A lost link, a timeout or a missing `c402` still means nothing is written.
+Through an ESPHome Bluetooth proxy, a factory tag refuses this `c402` read with GATT error 8 (insufficient authorization), seen on all three attempts on 2026-12-10 that connected through a proxy. When the read is refused and the link is still up, the integration relies on the advertisement that opened the session, which reported the button held and the tag not commissioned, and goes on to step 2. A lost link, a timeout or a missing `c402` still means nothing is written.
 
 1. Hold tag button for **5–6 seconds** so `payload[9]` advertises `0x40` (`is_button_pressed = 1`), connect, and complete OS BLE bonding. Verified from a computer. Through Home Assistant the integration connects with `pair=True`. Through an ESPHome proxy the connection succeeded and every write in steps 2 to 6 was acknowledged, but the logs do not show whether a bond formed, and the `c402` read on that connection was refused for insufficient authorization. Through Home Assistant's local adapter (BlueZ), `pair=True` failed with `org.bluez.Error.AuthenticationFailed`, so commissioning there is not verified.
 2. Write **`c404` (`auth_password`)** = 8-byte ASCII `[A-Z0-9]{8}` owner-generated password.
@@ -79,7 +79,7 @@ Through an ESPHome Bluetooth proxy, a factory tag refuses this `c402` read with 
 2. Write **`c404` (`auth_password`)** = `<8-byte ASCII owner password>`.
 3. Write **`18ea0001-…` (`identify`)** = `0a 00` (`uint16_le = 10` seconds) → disconnect.
 
-Verified from a computer, and on 2026-12-10 through Home Assistant 2026.11.3 and an ESPHome Bluetooth proxy, twice: once with an existing password and once with the password from a commissioning run through Home Assistant. The connection needed no bonding, every write was acknowledged, `c405` read `01` afterwards, and on the second run the blue LED blink was seen. Not run through Home Assistant's own local Bluetooth adapter.
+Verified from a computer, and on 2026-12-10 through Home Assistant 2026.11.3 and an ESPHome Bluetooth proxy, twice: once with an existing password and once with the password from a commissioning run through Home Assistant. Identify connects without asking for bonding, every write was acknowledged, `c405` read `01` afterwards, and on the second run the blue LED blink was seen. Not run through Home Assistant's own local Bluetooth adapter.
 
 ### C. Clean Factory Unpair (Return to Warehouse Sleep)
 1. Connect and write **`c404` (`auth_password`)** = `<8-byte ASCII owner password>`.
