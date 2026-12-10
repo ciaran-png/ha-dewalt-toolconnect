@@ -15,11 +15,11 @@ How the Home Assistant integration in `custom_components/dewalt_toolconnect/` is
 
 1. **Passive first.** Sensors come from advertisements only. Nothing connects unless the user presses Identify or runs commissioning.
 2. **Short sessions.** Each GATT session is one connection, capped at 15 seconds, and always ends with a disconnect, even on error. One session at a time per tag.
-3. **No password overwrite.** Commissioning writes only when the newest advert shows the button held and the tag not commissioned, and the tag's commissioned characteristic (`c402`) reads exactly `00` inside the session. Any other value, an empty read or a read error means nothing is written.
+3. **No password overwrite.** Commissioning writes only when the newest advert shows the button held and the tag not commissioned, and the tag's commissioned characteristic (`c402`) does not read `01` or an unknown value inside the session. `00` goes on. A refused read on a live link also goes on, because the advert that opened the session already reported "not commissioned" with the button held; a factory tag refuses this read through an ESPHome proxy (GATT error 8). `01`, any other value, an empty read, a lost link, a timeout or a missing `c402` means nothing is written.
 4. **No Identify on a factory tag.** Identify is refused when the newest Tool Connect advert says the tag is not commissioned.
 5. **Unique per tag.** Entries are keyed by the MAC inside the advert, so random or platform-specific addresses and several proxies still give one device.
 6. **The password stays private.** It is stored in the config entry, shown once after local commissioning, and never logged or put in an error message. Tests check this.
-7. **Verified paths only.** Commissioning and Identify are offered only for `DCE041` Rev 1 (PTI `FE0201`). Other models are passive only. Through Home Assistant, Identify is verified through an ESPHome Bluetooth proxy (2026-12-10, Home Assistant 2026.11.3, no bonding needed). Identify through a local adapter and commissioning through either path, including bonding with `pair=True`, are not yet verified.
+7. **Verified paths only.** Commissioning and Identify are offered only for `DCE041` Rev 1 (PTI `FE0201`). Other models are passive only. Through Home Assistant (2026-12-10, Home Assistant 2026.11.3), Identify and local commissioning are verified through an ESPHome Bluetooth proxy, and the LED blink was seen on an Identify after that commissioning. Identify and commissioning through Home Assistant's own local Bluetooth adapter are not verified: commissioning failed there with a BlueZ authentication error on `pair=True`. Other hardware revisions and the `c405` value for a wrong password are not verified.
 
 ## Testing without hardware
 

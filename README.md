@@ -8,7 +8,7 @@ Built by Ciarán Trevino ([@ciaran-png](https://github.com/ciaran-png)).
 
 | Device | Status |
 |---|---|
-| DEWALT `DCE041` Tool Connect Tag, hardware V1, firmware 01.05.0120 (PTI `FE0201`) | Verified on one real tag. Passive sensors. Identify through Home Assistant and an ESPHome Bluetooth proxy. Local commissioning from a computer only, not yet through Home Assistant. |
+| DEWALT `DCE041` Tool Connect Tag, hardware V1, firmware 01.05.0120 (PTI `FE0201`) | Verified on one real tag. Passive sensors. Identify and local commissioning through Home Assistant and an ESPHome Bluetooth proxy. Neither is verified through Home Assistant's own local Bluetooth adapter. |
 | Other Tool Connect devices that send the same advertisement (`DCE041` Rev 2 and 3, `DCE045`, the `DCE042` chip) | Untested. They get passive sensors only: the commissioned flag, the button flag and the raw voltage byte. Those offsets have not been checked on real hardware. |
 
 You need Home Assistant 2026.11 or newer, the Bluetooth integration, and at least one Bluetooth adapter or ESPHome Bluetooth proxy in range of the tag. Identify and commissioning also need a scanner that can open connections (a local adapter, or an ESPHome proxy with active connections turned on).
@@ -43,12 +43,14 @@ This sets up a factory tag without the DeWalt app or account.
 
 1. Choose **Commission locally** and press **Submit**.
 2. Hold the tag's button for 5 to 6 seconds, then let go. Do not hold it for more than 10 seconds: that powers the tag off. Home Assistant waits up to 30 seconds.
-3. Home Assistant connects, checks the tag's commissioned state, and writes only if the tag reports exactly "not commissioned". It then writes a new random owner password, the first pairing date if it is empty, a new beacon UUID, turns on steady beaconing, and marks the tag commissioned. The session is capped at 15 seconds and always ends with a disconnect.
+3. Home Assistant connects and reads the tag's commissioned state. If the tag reports commissioned or an unknown value, nothing is written. If the tag refuses the read while the link is up, which a factory tag does through an ESPHome proxy, Home Assistant relies on the advertisement that started the session, which reported "not commissioned" with the button held. It then writes a new random owner password, the first pairing date if it is empty, a new beacon UUID, turns on steady beaconing, and marks the tag commissioned. The session is capped at 15 seconds and always ends with a disconnect.
 4. **The new owner password is shown once,** on the screen that confirms the new entry. Write it down. Home Assistant keeps a copy in the config entry, but deleting the entry or clearing the password removes that copy, and the tag cannot be unpaired or set up again without it.
 
 If a write fails, a retry in the same setup reuses the same password. If the final write's reply is lost but the tag then advertises that it is commissioned, the entry is created with that password.
 
-Commissioning was verified from a computer over BLE. It has not yet been run through Home Assistant, either through a local adapter or an ESPHome proxy, so the bonding step from Home Assistant is not yet verified. It needs a person to hold the tag's button during setup.
+Commissioning through Home Assistant was verified on 2026-12-10, on Home Assistant 2026.11.3, through an ESPHome Bluetooth proxy: every write was acknowledged, the tag then advertised that it was commissioned, and temperature and cell health came back. Commissioning through Home Assistant's own local Bluetooth adapter is not verified: the one attempt failed to connect with a BlueZ authentication error. Home Assistant picks the scanner itself.
+
+The connection through a proxy took 6 to 22 seconds. If the setup says it could not connect or saw no button press, press **Submit** again in the same setup and hold the button again. The same password is reused.
 
 ## Entities
 
@@ -63,7 +65,7 @@ Commissioning was verified from a computer over BLE. It has not yet been run thr
 | Commissioned (diagnostic) | On when the tag reports that it is set up. |
 | Identify (button) | Blinks the blue LED for 10 seconds. `DCE041` Rev 1 only, and only while an owner password is stored. |
 
-Identify was verified through Home Assistant on 2026-12-10, on Home Assistant 2026.11.3, through an ESPHome Bluetooth proxy that Home Assistant chose because it heard the tag best. It connected on the first attempt with no bonding, the tag acknowledged every write, and the authentication result read back afterwards was `01`. Nobody was watching the LED during that run, and what `01` means is not documented, so the read-back is the evidence, not a seen blink. Identify through Home Assistant's own local adapter has not been run yet.
+Identify was verified through Home Assistant on 2026-12-10, on Home Assistant 2026.11.3, through an ESPHome Bluetooth proxy that Home Assistant chose itself. It worked twice: once with the old password, and once with the password from a commissioning run through Home Assistant. Both times the tag acknowledged every write and the authentication result read back afterwards was `01`, and on the second run the owner watched the blue LED blink. Identify through Home Assistant's own local Bluetooth adapter has not been run.
 
 Home Assistant only processes an advertisement when its payload changes. The integration re-reads signal strength and the nearest scanner from Home Assistant's own cache every 30 seconds. That uses no radio time and does not wake the tag.
 
@@ -104,8 +106,9 @@ The repository holds no DeWalt source code, firmware or app binaries. DeWalt's o
 
 - Only one tag model and firmware has been tested.
 - How the tag answers a wrong password is not known. The writes may still be acknowledged. Identify reads the tag's authentication result after the password write and logs it at debug level (never the password), so a test with a wrong password can settle this. Until then, enter the password exactly.
-- Commissioning through Home Assistant is not yet verified on either path (local adapter or ESPHome proxy), including the bonding step. Identify through Home Assistant is verified through an ESPHome proxy only (2026-12-10, Home Assistant 2026.11.3). Identify through a local adapter is not yet verified.
-- The authentication result read after Identify was `01` with the correct password. What a wrong password returns is still unknown, so `01` cannot yet be called proof of a password match on its own.
+- Verified through Home Assistant (2026-12-10, Home Assistant 2026.11.3): Identify and local commissioning, both through an ESPHome Bluetooth proxy, with the LED blink seen after commissioning.
+- Not verified: Identify and commissioning through Home Assistant's own local Bluetooth adapter. Commissioning failed there with a BlueZ authentication error.
+- The authentication result read after Identify was `01` with the correct password. What a wrong password returns is unknown, so `01` is not proof of a password match on its own.
 - No conversion from the raw voltage byte to volts.
 - Deleting the integration entry does not unpair the tag.
 

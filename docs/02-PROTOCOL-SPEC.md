@@ -56,16 +56,18 @@ The integration treats every row except `DCE041` Rev 1 as passive only: it reads
   - `…c402`: `commission_uuid` (`read, write`: `01` commissioned, `00` unpaired)
   - `…c403`: `first_pairing_date` (`read, write`: 4-byte uint32 LE Unix epoch)
   - `…c404`: `auth_password` (`write`: 8-byte ASCII `[A-Z0-9]{8}` owner password)
-  - `…c405`: `authentication_result` (`read`: read `01` after an Identify with the correct password on 2026-12-10; the value for a wrong password is not yet known)
+  - `…c405`: `authentication_result` (`read`: read `01` after an Identify with the correct password, twice on 2026-12-10; the value for a wrong password is not known)
   - `…c408`: `beacon_uuid` (`read, write`: 16-byte iBeacon UUID)
   - `…c40b`: `beacon_control` (`read, write`: `01 ff 01` enables steady dual beaconing)
 - **Tag Service (`18ea0000-5b42-11e6-bdf4-0800200c9a66` on Rev 1; `18ea8290-…` on Rev 2+, not verified):**
   - **`18ea0001-5b42-11e6-bdf4-0800200c9a66`** *(Rev 1)* / **`18ea82ba-…`** *(Rev 2+, not verified)*: **`identify`**: uint16 LE blink duration in seconds (`0a 00` = 10 s blue LED blink).
 
 ### A. Local Zero-Cloud Commissioning Sequence (Unpaired Tag)
-Before step 2, the integration and `tools/dewalt_ble_probe.py` read `c402` and write nothing unless it reads exactly `00`. Writing a new password over an existing owner password is never attempted.
+Before step 2, the integration and `tools/dewalt_ble_probe.py` read `c402` and write nothing if it reads `01` or any value other than `00`. Writing a new password over an existing owner password is never attempted.
 
-1. Hold tag button for **5–6 seconds** so `payload[9]` advertises `0x40` (`is_button_pressed = 1`), connect, and complete OS BLE bonding. Verified from a computer only. Bonding from Home Assistant (local adapter or ESPHome proxy) is not yet verified.
+Through an ESPHome Bluetooth proxy, a factory tag refuses this `c402` read with GATT error 8 (insufficient authorization), seen twice on 2026-12-10. When the read is refused and the link is still up, the integration relies on the advertisement that opened the session, which reported the button held and the tag not commissioned, and goes on to step 2. A lost link, a timeout or a missing `c402` still means nothing is written.
+
+1. Hold tag button for **5–6 seconds** so `payload[9]` advertises `0x40` (`is_button_pressed = 1`), connect, and complete OS BLE bonding. Verified from a computer. Through Home Assistant the integration connects with `pair=True`. Through an ESPHome proxy the connection succeeded and every write in steps 2 to 6 was acknowledged, but the logs do not show whether a bond formed, and the `c402` read on that connection was refused for insufficient authorization. Through Home Assistant's local adapter (BlueZ), `pair=True` failed with `org.bluez.Error.AuthenticationFailed`, so commissioning there is not verified.
 2. Write **`c404` (`auth_password`)** = 8-byte ASCII `[A-Z0-9]{8}` owner-generated password.
 3. Read **`c403` (`first_pairing_date`)**; if zero, write `<uint32_le unix_timestamp>`.
 4. Write **`c408` (`beacon_uuid`)** = 16-byte UUID.
@@ -77,7 +79,7 @@ Before step 2, the integration and `tools/dewalt_ble_probe.py` read `c402` and w
 2. Write **`c404` (`auth_password`)** = `<8-byte ASCII owner password>`.
 3. Write **`18ea0001-…` (`identify`)** = `0a 00` (`uint16_le = 10` seconds) → disconnect.
 
-Verified from a computer, and on 2026-12-10 through Home Assistant 2026.11.3 and an ESPHome Bluetooth proxy: the connection needed no bonding, every write was acknowledged, and `c405` read `01` afterwards. Not yet run through Home Assistant's own local adapter.
+Verified from a computer, and on 2026-12-10 through Home Assistant 2026.11.3 and an ESPHome Bluetooth proxy, twice: once with an existing password and once with the password from a commissioning run through Home Assistant. The connection needed no bonding, every write was acknowledged, `c405` read `01` afterwards, and on the second run the blue LED blink was seen. Not run through Home Assistant's own local Bluetooth adapter.
 
 ### C. Clean Factory Unpair (Return to Warehouse Sleep)
 1. Connect and write **`c404` (`auth_password`)** = `<8-byte ASCII owner password>`.
