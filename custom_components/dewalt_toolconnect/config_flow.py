@@ -401,6 +401,18 @@ class DewaltToolConnectConfigFlow(ConfigFlow, domain=DOMAIN):
         """
         if not self._writes_attempted or self._entry_created or self._import_sent:
             return
+        writer = self._writer
+        finished = (
+            writer is not None
+            and writer.done()
+            and not writer.cancelled()
+            and writer.exception() is None
+            and writer.result() is True
+        )
+        if not finished and (last := self._last_advert()) is not None and not last.is_commissioned:
+            # The writes did not finish and the tag still says it is not set
+            # up, so it does not expect this password. Nothing to keep.
+            return
         assert self._password is not None and self._beacon_uuid is not None
         assert self._adv is not None and self._discovery_info is not None
         self._import_sent = True

@@ -318,6 +318,20 @@ class TestCommission(unittest.IsolatedAsyncioTestCase):
             await asyncio.sleep(0)
         init.assert_awaited_once()
 
+    async def test_closing_the_failure_screen_of_a_tag_still_unset_saves_nothing(self) -> None:
+        self.flow.hass.config_entries.flow = MagicMock()
+        self.flow.hass.config_entries.flow.async_init = AsyncMock()
+        self.fail_on[REV1_BEACON_UUID] = BleakError("refused")
+        self.wait.side_effect = [None, TimeoutError]
+        result = await _commission(self.flow)
+        self.assertEqual(result["menu"]["step_id"], "commission_failed")
+        # The newest advert says the tag is still not set up: no password to keep.
+        self.last.return_value = _info({SBD: UNCOMMISSIONED})
+        self.flow.async_remove()
+        for _ in range(5):
+            await asyncio.sleep(0)
+        self.flow.hass.config_entries.flow.async_init.assert_not_awaited()
+
     async def test_closing_after_the_entry_exists_saves_nothing_more(self) -> None:
         self.flow.hass.config_entries.flow = MagicMock()
         self.flow.hass.config_entries.flow.async_init = AsyncMock()
