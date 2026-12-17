@@ -94,15 +94,14 @@ def scanner_room_name(hass: HomeAssistant, source: str | None) -> str | None:
                 area_id = parent.area_id
                 break
     if area_id is None:
-        by_entry = getattr(getattr(registry, "devices", None), "get_devices_for_config_entry_id", None)
-        if by_entry is not None:
-            for device in devices:
-                for entry_id in getattr(device, "config_entries", ()) or ():
-                    area_id = next((d.area_id for d in by_entry(entry_id) if d.area_id), None)
-                    if area_id:
-                        break
+        for device in devices:
+            for entry_id in getattr(device, "config_entries", ()) or ():
+                siblings = dr.async_entries_for_config_entry(registry, entry_id)
+                area_id = next((d.area_id for d in siblings if d.area_id), None)
                 if area_id:
                     break
+            if area_id:
+                break
     if area_id is None:
         return None
     area = ar.async_get(hass).async_get_area(area_id)
