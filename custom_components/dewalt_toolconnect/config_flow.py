@@ -121,6 +121,8 @@ class DewaltToolConnectConfigFlow(ConfigFlow, domain=DOMAIN):
         self._writer: asyncio.Task[bool | str] | None = None
         self._entry_created = False
         self._import_sent = False
+        # Monotonic time the last write session ended, for advert freshness.
+        self._writes_ended: float | None = None
 
     @staticmethod
     @callback
@@ -388,6 +390,7 @@ class DewaltToolConnectConfigFlow(ConfigFlow, domain=DOMAIN):
     @callback
     def _writer_done(self, writer: asyncio.Task[bool | str]) -> None:
         """Save the password if the dialog closed while the writes ran."""
+        self._writes_ended = bluetooth.MONOTONIC_TIME()
         if self._removed and not writer.cancelled():
             self._async_save_written_password()
 
@@ -409,9 +412,10 @@ class DewaltToolConnectConfigFlow(ConfigFlow, domain=DOMAIN):
             and writer.exception() is None
             and writer.result() is True
         )
-        if not finished and (last := self._last_advert()) is not None and not last.is_commissioned:
-            # The writes did not finish and the tag still says it is not set
-            # up, so it does not expect this password. Nothing to keep.
+        if not finished and self._unset_since_writes():
+            # The writes did not finish and the tag, heard after they ended,
+            # still says it is not set up, so it does not expect this
+            # password. Nothing to keep.
             return
         assert self._password is not None and self._beacon_uuid is not None
         assert self._adv is not None and self._discovery_info is not None
@@ -430,6 +434,24 @@ class DewaltToolConnectConfigFlow(ConfigFlow, domain=DOMAIN):
                 },
             )
         )
+
+    @callback
+    def _unset_since_writes(self) -> bool:
+        """Return True if an advert heard after the writes ended says "not set up".
+
+        An older advert proves nothing: the last write may have landed with
+        its reply lost.
+        """
+        assert self._adv is not None and self._discovery_info is not None
+        if self._writes_ended is None:
+            return False
+        info = bluetooth.async_last_service_info(
+            self.hass, self._discovery_info.address, connectable=False
+        )
+        if info is None or getattr(info, "time", 0.0) <= self._writes_ended:
+            return False
+        adv = decode_manufacturer_data(info.manufacturer_data, self._adv.embedded_mac)
+        return adv is not None and not adv.is_commissioned
 
     async def async_step_import(self, import_data: dict[str, Any]) -> ConfigFlowResult:
         """Keep a tag this integration wrote a password to after its dialog closed."""

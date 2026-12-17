@@ -332,6 +332,22 @@ class TestCommission(unittest.IsolatedAsyncioTestCase):
             await asyncio.sleep(0)
         self.flow.hass.config_entries.flow.async_init.assert_not_awaited()
 
+    async def test_closing_with_only_an_older_unset_advert_keeps_the_password(self) -> None:
+        self.flow.hass.config_entries.flow = MagicMock()
+        self.flow.hass.config_entries.flow.async_init = AsyncMock()
+        self.fail_on[REV1_BEACON_UUID] = BleakError("refused")
+        self.wait.side_effect = [None, TimeoutError]
+        await _commission(self.flow)
+        # The newest advert was heard before the writes ended, so the last
+        # write may still have landed. Keep the password.
+        self.last.return_value = bluetooth.BluetoothServiceInfoBleak(
+            address=ADV_ADDRESS, manufacturer_data={SBD: UNCOMMISSIONED}, time=0.0
+        )
+        self.flow.async_remove()
+        for _ in range(5):
+            await asyncio.sleep(0)
+        self.flow.hass.config_entries.flow.async_init.assert_awaited_once()
+
     async def test_closing_after_the_entry_exists_saves_nothing_more(self) -> None:
         self.flow.hass.config_entries.flow = MagicMock()
         self.flow.hass.config_entries.flow.async_init = AsyncMock()
