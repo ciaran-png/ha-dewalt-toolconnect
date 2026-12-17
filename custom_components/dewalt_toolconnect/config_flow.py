@@ -118,6 +118,9 @@ class DewaltToolConnectConfigFlow(ConfigFlow, domain=DOMAIN):
         self._write_task: asyncio.Task[bool | str] | None = None
         self._failure: str = "commission_failed"
         self._removed = False
+        self._writer: asyncio.Task[bool | str] | None = None
+        self._entry_created = False
+        self._import_sent = False
 
     @staticmethod
     @callback
@@ -363,6 +366,7 @@ class DewaltToolConnectConfigFlow(ConfigFlow, domain=DOMAIN):
             writer = self.hass.async_create_background_task(
                 self._async_write(), f"{DOMAIN} commission {self._title}"
             )
+            self._writer = writer
             writer.add_done_callback(self._writer_done)
             self._write_task = self.hass.async_create_task(_await_shielded(writer))
         if not self._write_task.done():
@@ -384,10 +388,22 @@ class DewaltToolConnectConfigFlow(ConfigFlow, domain=DOMAIN):
     @callback
     def _writer_done(self, writer: asyncio.Task[bool | str]) -> None:
         """Save the password if the dialog closed while the writes ran."""
-        if not self._removed or writer.cancelled() or not self._writes_attempted:
+        if self._removed and not writer.cancelled():
+            self._async_save_written_password()
+
+    @callback
+    def _async_save_written_password(self) -> None:
+        """Keep this flow's password once writes were sent and no entry holds it.
+
+        The tag may now expect this password. Losing it would lock the user
+        out of Find it until the tag is reset, so it goes into an entry
+        through the import step.
+        """
+        if not self._writes_attempted or self._entry_created or self._import_sent:
             return
         assert self._password is not None and self._beacon_uuid is not None
         assert self._adv is not None and self._discovery_info is not None
+        self._import_sent = True
         self.hass.async_create_task(
             self.hass.config_entries.flow.async_init(
                 DOMAIN,
@@ -407,14 +423,33 @@ class DewaltToolConnectConfigFlow(ConfigFlow, domain=DOMAIN):
         """Keep a tag this integration wrote a password to after its dialog closed."""
         data = dict(import_data)
         await self.async_set_unique_id(data.pop("unique_id"), raise_on_progress=False)
+        existing = self.hass.config_entries.async_entry_for_domain_unique_id(
+            DOMAIN, self.unique_id
+        )
+        if existing is not None and not existing.data.get(CONF_PASSWORD):
+            # Added with sensors only meanwhile: give it the password the tag
+            # now expects. A saved password is never replaced here.
+            self._abort_if_unique_id_configured(
+                updates={
+                    CONF_PASSWORD: data[CONF_PASSWORD],
+                    CONF_BEACON_UUID: data[CONF_BEACON_UUID],
+                }
+            )
         self._abort_if_unique_id_configured()
         title = data.pop("title")
         return self.async_create_entry(title=title, data=data)
 
     @callback
     def async_remove(self) -> None:
-        """Note that the dialog went away."""
+        """Note that the dialog went away, and keep a written password.
+
+        A write still running saves it when it ends (see _writer_done). A
+        write that already ended, for example on the "Setup did not finish"
+        screen or just before the done screen, saves it now.
+        """
         self._removed = True
+        if self._writer is None or self._writer.done():
+            self._async_save_written_password()
 
     async def async_step_finish(
         self, user_input: dict[str, Any] | None = None
@@ -674,6 +709,7 @@ class DewaltToolConnectConfigFlow(ConfigFlow, domain=DOMAIN):
             CONF_PTI: self._adv.pti_code,
             **extra,
         }
+        self._entry_created = True
         return self.async_create_entry(
             title=self._title,
             data=data,

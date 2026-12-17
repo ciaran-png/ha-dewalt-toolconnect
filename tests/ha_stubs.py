@@ -628,6 +628,11 @@ class FakeConfigEntries:
     def async_get_entry(self, entry_id: str) -> ConfigEntry | None:
         return next((e for e in self.entries if e.entry_id == entry_id), None)
 
+    def async_entry_for_domain_unique_id(
+        self, domain: str, unique_id: str | None
+    ) -> ConfigEntry | None:
+        return next((e for e in self.entries if e.unique_id == unique_id), None)
+
     def async_schedule_reload(self, entry_id: str) -> None:
         self.reloads.append(entry_id)
 

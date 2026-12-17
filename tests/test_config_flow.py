@@ -298,6 +298,70 @@ class TestCommission(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(result["data"]["password"], TEST_PASSWORD)
         self.assertNotIn("unique_id", result["data"])
 
+    async def test_closing_the_failure_screen_after_writes_saves_the_password(self) -> None:
+        self.flow.hass.config_entries.flow = MagicMock()
+        self.flow.hass.config_entries.flow.async_init = AsyncMock()
+        self.fail_on[REV1_BEACON_UUID] = BleakError("refused")
+        self.wait.side_effect = [None, TimeoutError]
+        result = await _commission(self.flow)
+        self.assertEqual(result["menu"]["step_id"], "commission_failed")
+        # The user closes the dialog on "Setup did not finish".
+        self.flow.async_remove()
+        for _ in range(5):
+            await asyncio.sleep(0)
+        init = self.flow.hass.config_entries.flow.async_init
+        init.assert_awaited_once()
+        self.assertEqual(init.await_args.kwargs["data"]["password"], TEST_PASSWORD)
+        # Removing the flow again never sends a second save.
+        self.flow.async_remove()
+        for _ in range(5):
+            await asyncio.sleep(0)
+        init.assert_awaited_once()
+
+    async def test_closing_after_the_entry_exists_saves_nothing_more(self) -> None:
+        self.flow.hass.config_entries.flow = MagicMock()
+        self.flow.hass.config_entries.flow.async_init = AsyncMock()
+        result = await _commission(self.flow)
+        self.assertEqual(result["type"], "create_entry")
+        self.flow.async_remove()
+        for _ in range(5):
+            await asyncio.sleep(0)
+        self.flow.hass.config_entries.flow.async_init.assert_not_awaited()
+
+    async def test_closing_before_any_write_saves_nothing(self) -> None:
+        self.flow.hass.config_entries.flow = MagicMock()
+        self.flow.hass.config_entries.flow.async_init = AsyncMock()
+        self.wait.side_effect = TimeoutError
+        result = await _commission(self.flow)
+        self.assertEqual(result["menu"]["step_id"], "commission_failed")
+        self.flow.async_remove()
+        for _ in range(5):
+            await asyncio.sleep(0)
+        self.flow.hass.config_entries.flow.async_init.assert_not_awaited()
+
+    async def test_import_fills_a_sensors_only_entry_but_never_replaces_a_password(
+        self,
+    ) -> None:
+        data = {
+            "address": ADV_ADDRESS,
+            "pti": "FE0201",
+            "password": TEST_PASSWORD,
+            "beacon_uuid": str(uuid.UUID(int=1)),
+            "unique_id": TAG_MAC,
+            "title": "DEWALT tag BBAA",
+        }
+        bare = ha_stubs.ConfigEntry(data={"address": ADV_ADDRESS, "pti": "FE0201"}, unique_id=TAG_MAC)
+        with self.assertRaises(ha_stubs.AbortFlow):
+            await _flow([bare]).async_step_import(dict(data))
+        self.assertEqual(bare.data["password"], TEST_PASSWORD)
+        kept = ha_stubs.ConfigEntry(
+            data={"address": ADV_ADDRESS, "pti": "FE0201", "password": "OLDPW001"},
+            unique_id=TAG_MAC,
+        )
+        with self.assertRaises(ha_stubs.AbortFlow):
+            await _flow([kept]).async_step_import(dict(data))
+        self.assertEqual(kept.data["password"], "OLDPW001")
+
     async def test_sensors_only_after_failed_writes_keeps_the_password(self) -> None:
         self.fail_on[REV1_BEACON_UUID] = BleakError("refused")
         self.wait.side_effect = [None, TimeoutError]
