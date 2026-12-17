@@ -406,7 +406,7 @@ class DewaltToolConnectConfigFlow(ConfigFlow, domain=DOMAIN):
     async def async_step_import(self, import_data: dict[str, Any]) -> ConfigFlowResult:
         """Keep a tag this integration wrote a password to after its dialog closed."""
         data = dict(import_data)
-        await self.async_set_unique_id(data.pop("unique_id"))
+        await self.async_set_unique_id(data.pop("unique_id"), raise_on_progress=False)
         self._abort_if_unique_id_configured()
         title = data.pop("title")
         return self.async_create_entry(title=title, data=data)
