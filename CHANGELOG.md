@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.3.1, 2026-12-17
+
+- The room lookup no longer uses a Home Assistant call that is being retired, so it stops putting a warning in the log. Nothing else changes.
+
 ## 0.3.0, 2026-12-17
 
 - **Guided setup.** Home Assistant now walks you through it: it waits while you hold the tag's button, then sets the tag up and shows its password once. Add a tag that is already set up by typing its password, or add it for its sensors only.
