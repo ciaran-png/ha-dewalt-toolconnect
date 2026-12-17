@@ -528,6 +528,11 @@ def install() -> None:
         DeviceInfo=DeviceInfo,
         async_get=lambda hass: hass.device_registry,
     )
+    _module(
+        "homeassistant.helpers.config_validation",
+        config_entry_only_config_schema=lambda domain: None,
+    )
+    _module("homeassistant.helpers.typing", ConfigType=dict)
     _module("homeassistant.helpers.area_registry", async_get=lambda hass: hass.area_registry)
     _module("homeassistant.util")
     _module(
