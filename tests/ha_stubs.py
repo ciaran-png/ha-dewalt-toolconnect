@@ -9,6 +9,9 @@ that.
 
 from __future__ import annotations
 
+import asyncio
+import datetime
+
 import dataclasses
 import enum
 import sys
@@ -111,6 +114,9 @@ class ConfigEntry(Generic[_T]):
         self.runtime_data: Any = None
         self.unload_callbacks: list[Callable] = []
 
+    def async_start_reauth(self, hass: Any) -> None:
+        self.reauth_started = True
+
     def async_on_unload(self, func: Callable) -> None:
         self.unload_callbacks.append(func)
 
@@ -134,8 +140,46 @@ class _FlowBase:
             "description_placeholders": description_placeholders,
         }
 
-    def async_abort(self, *, reason: str) -> dict[str, Any]:
+    def async_abort(
+        self, *, reason: str, description_placeholders: dict[str, str] | None = None
+    ) -> dict[str, Any]:
         return {"type": "abort", "reason": reason}
+
+    def async_show_menu(
+        self,
+        *,
+        step_id: str,
+        menu_options: list[str],
+        description_placeholders: dict[str, str] | None = None,
+    ) -> dict[str, Any]:
+        return {
+            "type": "menu",
+            "step_id": step_id,
+            "menu_options": list(menu_options),
+            "description_placeholders": description_placeholders,
+        }
+
+    def async_show_progress(
+        self,
+        *,
+        step_id: str,
+        progress_action: str,
+        progress_task: Any = None,
+        description_placeholders: dict[str, str] | None = None,
+    ) -> dict[str, Any]:
+        return {
+            "type": "progress",
+            "step_id": step_id,
+            "progress_action": progress_action,
+            "progress_task": progress_task,
+            "description_placeholders": description_placeholders,
+        }
+
+    def async_show_progress_done(self, *, next_step_id: str) -> dict[str, Any]:
+        return {"type": "progress_done", "next_step_id": next_step_id}
+
+    def async_update_progress(self, progress: float) -> None:
+        self.progress = progress
 
 
 class ConfigFlow(_FlowBase):
@@ -177,19 +221,19 @@ class ConfigFlow(_FlowBase):
             e.unique_id for e in self.hass.config_entries.async_entries(self.handler_domain)
         }
 
-    def async_show_menu(
-        self,
-        *,
-        step_id: str,
-        menu_options: list[str],
-        description_placeholders: dict[str, str] | None = None,
+    def _get_reauth_entry(self) -> ConfigEntry:
+        return self.hass.config_entries.async_get_entry(self.context["entry_id"])
+
+    def _get_reconfigure_entry(self) -> ConfigEntry:
+        return self.hass.config_entries.async_get_entry(self.context["entry_id"])
+
+    def async_update_reload_and_abort(
+        self, entry: ConfigEntry, *, data_updates: dict[str, Any]
     ) -> dict[str, Any]:
-        return {
-            "type": "menu",
-            "step_id": step_id,
-            "menu_options": list(menu_options),
-            "description_placeholders": description_placeholders,
-        }
+        self.hass.config_entries.async_update_entry(entry, data={**entry.data, **data_updates})
+        self.hass.config_entries.async_schedule_reload(entry.entry_id)
+        source = self.context.get("source", "reconfigure")
+        return {"type": "abort", "reason": f"{source}_successful"}
 
     def async_create_entry(
         self,
@@ -236,6 +280,7 @@ class TextSelectorType(enum.StrEnum):
 @dataclasses.dataclass(kw_only=True)
 class TextSelectorConfig:
     type: TextSelectorType = TextSelectorType.TEXT
+    autocomplete: str | None = None
 
 
 class TextSelector:
@@ -286,6 +331,7 @@ class SensorDeviceClass(enum.StrEnum):
     ENUM = "enum"
     SIGNAL_STRENGTH = "signal_strength"
     TEMPERATURE = "temperature"
+    TIMESTAMP = "timestamp"
 
 
 class SensorStateClass(enum.StrEnum):
@@ -472,12 +518,21 @@ def install() -> None:
         ConfigFlow=ConfigFlow,
         ConfigFlowResult=dict,
         OptionsFlow=OptionsFlow,
+        SOURCE_IMPORT="import",
     )
     _module("homeassistant.helpers")
     _module(
         "homeassistant.helpers.device_registry",
         CONNECTION_BLUETOOTH="bluetooth",
+        CONNECTION_NETWORK_MAC="mac",
         DeviceInfo=DeviceInfo,
+        async_get=lambda hass: hass.device_registry,
+    )
+    _module("homeassistant.helpers.area_registry", async_get=lambda hass: hass.area_registry)
+    _module("homeassistant.util")
+    _module(
+        "homeassistant.util.dt",
+        utcnow=lambda: datetime.datetime.now(datetime.UTC),
     )
     _module("homeassistant.helpers.entity_platform", AddConfigEntryEntitiesCallback=Callable)
     _module("homeassistant.helpers.event", async_track_time_interval=async_track_time_interval)
@@ -499,6 +554,7 @@ def install() -> None:
         async_last_service_info=_not_patched,
         async_process_advertisements=_not_patched,
         async_scanner_by_source=_not_patched,
+        async_scanner_count=lambda hass, connectable=True: 1,
     )
     _module(
         "homeassistant.components.bluetooth.passive_update_processor",
@@ -563,6 +619,9 @@ class FakeConfigEntries:
         entry.data = dict(data)
         return True
 
+    def async_get_entry(self, entry_id: str) -> ConfigEntry | None:
+        return next((e for e in self.entries if e.entry_id == entry_id), None)
+
     def async_schedule_reload(self, entry_id: str) -> None:
         self.reloads.append(entry_id)
 
@@ -577,3 +636,25 @@ class FakeHass:
     def __init__(self, entries: list[ConfigEntry] | None = None) -> None:
         self.config_entries = FakeConfigEntries(entries)
         self.tracked_intervals: list[tuple[Callable, Any]] = []
+        self.device_registry = _FakeRegistry()
+        self.area_registry = _FakeRegistry()
+
+    def async_create_task(self, coro: Any, *_: Any, **__: Any) -> asyncio.Task:
+        return asyncio.get_running_loop().create_task(coro)
+
+    def async_create_background_task(self, coro: Any, *_: Any, **__: Any) -> asyncio.Task:
+        return asyncio.get_running_loop().create_task(coro)
+
+
+class _FakeRegistry:
+    """Device and area registry with nothing in it unless a test adds it."""
+
+    def __init__(self) -> None:
+        self.devices: dict[Any, Any] = {}
+        self.areas: dict[str, Any] = {}
+
+    def async_get_device(self, *, connections: set) -> Any:
+        return next((d for c in connections if (d := self.devices.get(c))), None)
+
+    def async_get_area(self, area_id: str) -> Any:
+        return self.areas.get(area_id)

@@ -3,6 +3,8 @@
 from __future__ import annotations
 
 import asyncio
+from collections.abc import Mapping
+import contextlib
 import logging
 from typing import Any
 import uuid
@@ -17,6 +19,7 @@ from homeassistant.components.bluetooth import (
     BluetoothServiceInfoBleak,
 )
 from homeassistant.config_entries import (
+    SOURCE_IMPORT,
     ConfigEntry,
     ConfigFlow,
     ConfigFlowResult,
@@ -34,7 +37,6 @@ from .const import (
     COMMISSION_CONFIRM_SECONDS,
     CONF_ADDRESS,
     CONF_BEACON_UUID,
-    CONF_CLEAR_PASSWORD,
     CONF_PASSWORD,
     CONF_PTI,
     CONNECT_MAX_ATTEMPTS,
@@ -44,7 +46,7 @@ from .const import (
 )
 from .gatt import commission_tag_rev1, generate_owner_password, read_commissioned_rev1
 from .models import decode_manufacturer_data, normalize_password, tag_title
-from .parser import ToolConnectAdvertisement
+from .parser import SBD_COMPANY_ID, ToolConnectAdvertisement
 
 try:  # Home Assistant 2026.11 ships probatio, a drop-in for voluptuous.
     import probatio as vol
@@ -53,13 +55,34 @@ except ImportError:  # Older cores.
 
 _LOGGER = logging.getLogger(__name__)
 
-PASSWORD_SELECTOR = TextSelector(TextSelectorConfig(type=TextSelectorType.PASSWORD))
+PASSWORD_SELECTOR = TextSelector(
+    TextSelectorConfig(type=TextSelectorType.PASSWORD, autocomplete="off")
+)
 
 MENU_PASSWORD = "password"
 MENU_COMMISSION = "commission"
 MENU_PASSIVE_ONLY = "passive_only"
 
 ABORT_ALREADY_COMMISSIONED = "already_commissioned"
+
+BLUETOOTH_SETUP_URL = (
+    "https://my.home-assistant.io/redirect/config_flow_start/?domain=bluetooth"
+)
+# How long Add integration listens for a tag when none has been heard yet.
+SEARCH_SECONDS = 30
+
+# The reason line on the "setup did not finish" screen. Menus cannot carry
+# translated errors, so the English line goes in as a placeholder.
+FAILURE_REASONS: dict[str, str] = {
+    "no_button_press": "The tag did not see a button hold in time. Hold it for a full 5 seconds.",
+    "not_connectable": (
+        "No Bluetooth adapter or proxy that can connect is close to this tag. "
+        "Move the tag closer to one, or add an ESPHome Bluetooth proxy nearby."
+    ),
+    "cannot_connect": "Could not connect to the tag. Move it closer to a Bluetooth proxy and try again.",
+    "status_unreadable": "Could not tell if the tag was set up before, so nothing was written. Try again.",
+    "commission_failed": "Setup did not finish. Try again. The same password is used each time.",
+}
 
 
 def setup_menu_options(adv: ToolConnectAdvertisement) -> list[str]:
@@ -69,7 +92,8 @@ def setup_menu_options(adv: ToolConnectAdvertisement) -> list[str]:
         return [MENU_PASSIVE_ONLY]
     if adv.is_commissioned:
         return [MENU_PASSWORD, MENU_PASSIVE_ONLY]
-    return [MENU_COMMISSION, MENU_PASSWORD, MENU_PASSIVE_ONLY]
+    # A factory tag has no password yet, so there is nothing to enter.
+    return [MENU_COMMISSION, MENU_PASSIVE_ONLY]
 
 
 class DewaltToolConnectConfigFlow(ConfigFlow, domain=DOMAIN):
@@ -89,6 +113,11 @@ class DewaltToolConnectConfigFlow(ConfigFlow, domain=DOMAIN):
         self._beacon_uuid: uuid.UUID | None = None
         # True once this flow has started the commissioning writes.
         self._writes_attempted = False
+        self._search_task: asyncio.Task[None] | None = None
+        self._button_task: asyncio.Task[str | None] | None = None
+        self._write_task: asyncio.Task[bool | str] | None = None
+        self._failure: str = "commission_failed"
+        self._removed = False
 
     @staticmethod
     @callback
@@ -100,6 +129,14 @@ class DewaltToolConnectConfigFlow(ConfigFlow, domain=DOMAIN):
     def _title(self) -> str:
         assert self._adv is not None
         return tag_title(self._adv)
+
+    @callback
+    def _use_tag(
+        self, info: BluetoothServiceInfoBleak, adv: ToolConnectAdvertisement
+    ) -> None:
+        self._discovery_info = info
+        self._adv = adv
+        self.context["title_placeholders"] = {"name": tag_title(adv)}
 
     async def async_step_bluetooth(
         self, discovery_info: BluetoothServiceInfoBleak
@@ -113,22 +150,11 @@ class DewaltToolConnectConfigFlow(ConfigFlow, domain=DOMAIN):
         self._abort_if_unique_id_configured(
             updates={CONF_ADDRESS: discovery_info.address}
         )
-        self._discovery_info = discovery_info
-        self._adv = adv
-        self.context["title_placeholders"] = {"name": self._title}
+        self._use_tag(discovery_info, adv)
         return await self.async_step_setup()
 
-    async def async_step_user(
-        self, user_input: dict[str, Any] | None = None
-    ) -> ConfigFlowResult:
-        """Let the user pick one of the tags Home Assistant can hear."""
-        if user_input is not None:
-            mac = user_input[CONF_ADDRESS]
-            await self.async_set_unique_id(mac, raise_on_progress=False)
-            self._abort_if_unique_id_configured()
-            self._discovery_info, self._adv = self._discovered[mac]
-            return await self.async_step_setup()
-
+    @callback
+    def _collect_heard_tags(self) -> None:
         current_ids = self._async_current_ids(include_ignore=False)
         for info in bluetooth.async_discovered_service_info(self.hass, False):
             adv = decode_manufacturer_data(info.manufacturer_data)
@@ -139,8 +165,29 @@ class DewaltToolConnectConfigFlow(ConfigFlow, domain=DOMAIN):
                 continue
             self._discovered[mac] = (info, adv)
 
+    async def _async_pick(self, mac: str) -> ConfigFlowResult:
+        await self.async_set_unique_id(mac, raise_on_progress=False)
+        self._abort_if_unique_id_configured()
+        self._use_tag(*self._discovered[mac])
+        return await self.async_step_setup()
+
+    async def async_step_user(
+        self, user_input: dict[str, Any] | None = None
+    ) -> ConfigFlowResult:
+        """Pick a tag. Skip the list when only one tag is heard."""
+        if user_input is not None:
+            return await self._async_pick(user_input[CONF_ADDRESS])
+
+        if bluetooth.async_scanner_count(self.hass, connectable=False) == 0:
+            return self.async_abort(
+                reason="no_bluetooth", description_placeholders={"url": BLUETOOTH_SETUP_URL}
+            )
+
+        self._collect_heard_tags()
         if not self._discovered:
-            return self.async_abort(reason="no_devices_found")
+            return await self.async_step_searching()
+        if len(self._discovered) == 1:
+            return await self._async_pick(next(iter(self._discovered)))
 
         choices = {mac: tag_title(adv) for mac, (_, adv) in self._discovered.items()}
         return self.async_show_form(
@@ -148,21 +195,82 @@ class DewaltToolConnectConfigFlow(ConfigFlow, domain=DOMAIN):
             data_schema=vol.Schema({vol.Required(CONF_ADDRESS): vol.In(choices)}),
         )
 
+    async def async_step_searching(
+        self, user_input: dict[str, Any] | None = None
+    ) -> ConfigFlowResult:
+        """Listen for a while when no tag has been heard yet."""
+        if self._search_task is None:
+            self._search_task = self.hass.async_create_task(self._async_search())
+        if not self._search_task.done():
+            return self.async_show_progress(
+                step_id="searching",
+                progress_action="searching",
+                progress_task=self._search_task,
+            )
+        self._search_task = None
+        self._collect_heard_tags()
+        if not self._discovered:
+            return self.async_show_progress_done(next_step_id="nothing_found")
+        return self.async_show_progress_done(next_step_id="user")
+
+    async def async_step_nothing_found(
+        self, user_input: dict[str, Any] | None = None
+    ) -> ConfigFlowResult:
+        """Stop after listening without hearing a tag."""
+        return self.async_abort(reason="no_devices_found")
+
+    async def _async_search(self) -> None:
+        current_ids = self._async_current_ids(include_ignore=False)
+
+        def _new_tag(info: BluetoothServiceInfoBleak) -> bool:
+            adv = decode_manufacturer_data(info.manufacturer_data)
+            return adv is not None and adv.embedded_mac not in current_ids
+
+        with contextlib.suppress(TimeoutError):
+            await bluetooth.async_process_advertisements(
+                self.hass,
+                _new_tag,
+                BluetoothCallbackMatcher(manufacturer_id=SBD_COMPANY_ID, connectable=False),
+                BluetoothScanningMode.PASSIVE,
+                SEARCH_SECONDS,
+            )
+
     async def async_step_setup(
         self, user_input: dict[str, Any] | None = None
     ) -> ConfigFlowResult:
-        """Offer password entry, local commissioning, or passive only."""
+        """Offer the choices that fit this tag."""
         assert self._adv is not None
+        options = setup_menu_options(self._adv)
+        if options == [MENU_PASSIVE_ONLY]:
+            return await self.async_step_confirm()
         return self.async_show_menu(
-            step_id="setup",
-            menu_options=setup_menu_options(self._adv),
+            step_id="setup" if self._adv.is_commissioned else "setup_new",
+            menu_options=options,
+            description_placeholders={"name": self._title},
+        )
+
+    async def async_step_setup_new(
+        self, user_input: dict[str, Any] | None = None
+    ) -> ConfigFlowResult:
+        """Menu for a tag that has never been set up."""
+        return await self.async_step_setup()
+
+    async def async_step_confirm(
+        self, user_input: dict[str, Any] | None = None
+    ) -> ConfigFlowResult:
+        """Add a model that only has passive sensors."""
+        if user_input is not None:
+            return self._create_entry({}, description="ready_passive")
+        return self.async_show_form(
+            step_id="confirm",
+            data_schema=vol.Schema({}),
             description_placeholders={"name": self._title},
         )
 
     async def async_step_password(
         self, user_input: dict[str, Any] | None = None
     ) -> ConfigFlowResult:
-        """Take the existing owner password of a commissioned tag."""
+        """Take the password of a tag that was set up before."""
         errors: dict[str, str] = {}
         if user_input is not None:
             try:
@@ -170,7 +278,7 @@ class DewaltToolConnectConfigFlow(ConfigFlow, domain=DOMAIN):
             except ValueError:
                 errors[CONF_PASSWORD] = "invalid_password"
             else:
-                return self._create_entry({CONF_PASSWORD: password})
+                return self._create_entry({CONF_PASSWORD: password}, description="ready")
         return self.async_show_form(
             step_id="password",
             data_schema=vol.Schema({vol.Required(CONF_PASSWORD): PASSWORD_SELECTOR}),
@@ -181,68 +289,231 @@ class DewaltToolConnectConfigFlow(ConfigFlow, domain=DOMAIN):
     async def async_step_passive_only(
         self, user_input: dict[str, Any] | None = None
     ) -> ConfigFlowResult:
-        """Add the tag with passive sensors only and no password."""
-        return self._create_entry({})
+        """Add the tag with its sensors only and no password."""
+        if self._writes_attempted and self._password is not None:
+            # A failed attempt may still have set the tag up with this flow's
+            # password. Keep it, or nobody could ever set the tag up again.
+            return self._create_commissioned_entry()
+        return self._create_entry({}, description="ready_passive")
 
     async def async_step_commission(
         self, user_input: dict[str, Any] | None = None
     ) -> ConfigFlowResult:
-        """Commission a factory tag locally, with no cloud account.
-
-        Runs the verified sequence from docs/02 section 3A through
-        gatt.commission_tag_rev1. The owner password and beacon UUID are made
-        once per flow, so a retry writes the same password again.
-        """
+        """Explain the button hold, then wait for it on Next."""
         assert self._adv is not None and self._discovery_info is not None
-        errors: dict[str, str] = {}
-        if user_input is not None:
-            result = await self._async_commission()
-            if result is True:
-                return self._create_commissioned_entry()
-            if result == ABORT_ALREADY_COMMISSIONED:
-                return self.async_abort(reason=ABORT_ALREADY_COMMISSIONED)
-            errors["base"] = str(result)
-        return self.async_show_form(
-            step_id="commission",
-            data_schema=vol.Schema({}),
-            errors=errors,
-            description_placeholders={
-                "name": self._title,
-                "wait": str(COMMISSION_BUTTON_WAIT_SECONDS),
-            },
-        )
-
-    def _last_advert(self) -> ToolConnectAdvertisement | None:
-        """Return the newest cached Tool Connect advert from this tag."""
-        assert self._adv is not None and self._discovery_info is not None
-        info = bluetooth.async_last_service_info(
-            self.hass, self._discovery_info.address, connectable=False
-        )
-        if info is None:
-            return None
-        return decode_manufacturer_data(info.manufacturer_data, self._adv.embedded_mac)
-
-    async def _async_commission(self) -> bool | str:
-        """Commission the tag.
-
-        Returns True when the tag is commissioned with this flow's password,
-        ABORT_ALREADY_COMMISSIONED when it was commissioned by someone else,
-        or an error key. Nothing is written to a tag that reports it is
-        already commissioned.
-        """
-        assert self._adv is not None and self._discovery_info is not None
-        address = self._discovery_info.address
-        mac = self._adv.embedded_mac
+        if user_input is None:
+            return self.async_show_form(
+                step_id="commission",
+                data_schema=vol.Schema({}),
+                description_placeholders={"name": self._title},
+            )
         if self._password is None:
             self._password = generate_owner_password()
             self._beacon_uuid = uuid.uuid4()
+        precheck = self._precheck()
+        if precheck is True:
+            return self._create_commissioned_entry()
+        if precheck == ABORT_ALREADY_COMMISSIONED:
+            return self.async_abort(reason=ABORT_ALREADY_COMMISSIONED)
+        return await self.async_step_wait_for_button()
 
-        # The menu was built from the discovery advert, which can be old.
-        # Check the newest one before waiting for a button press.
+    async def async_step_wait_for_button(
+        self, user_input: dict[str, Any] | None = None
+    ) -> ConfigFlowResult:
+        """Wait, with a countdown, for the tag to report its button held."""
+        if self._button_task is None:
+            self._button_task = self.hass.async_create_task(self._async_button_countdown())
+        if not self._button_task.done():
+            return self.async_show_progress(
+                step_id="wait_for_button",
+                progress_action="wait_for_button",
+                progress_task=self._button_task,
+                description_placeholders={
+                    "name": self._title,
+                    "wait": str(COMMISSION_BUTTON_WAIT_SECONDS),
+                },
+            )
+        task, self._button_task = self._button_task, None
+        if (error := task.result()) is not None:
+            self._failure = error
+            return self.async_show_progress_done(next_step_id="commission_failed")
+        return self.async_show_progress_done(next_step_id="writing")
+
+    async def _async_button_countdown(self) -> str | None:
+        """Wait for the hold and move the progress bar as time runs out."""
+
+        async def _tick() -> None:
+            for second in range(COMMISSION_BUTTON_WAIT_SECONDS):
+                self.async_update_progress(second / COMMISSION_BUTTON_WAIT_SECONDS)
+                await asyncio.sleep(1)
+
+        ticker = self.hass.async_create_task(_tick())
+        try:
+            return await self._async_wait_for_button()
+        finally:
+            ticker.cancel()
+
+    async def async_step_writing(
+        self, user_input: dict[str, Any] | None = None
+    ) -> ConfigFlowResult:
+        """Write the password to the tag."""
+        if self._write_task is None:
+            # The writes run in their own task. Closing the dialog cancels
+            # only the waiting wrapper, never a write halfway through.
+            writer = self.hass.async_create_background_task(
+                self._async_write(), f"{DOMAIN} commission {self._title}"
+            )
+            writer.add_done_callback(self._writer_done)
+            self._write_task = self.hass.async_create_task(_await_shielded(writer))
+        if not self._write_task.done():
+            return self.async_show_progress(
+                step_id="writing",
+                progress_action="writing",
+                progress_task=self._write_task,
+                description_placeholders={"name": self._title},
+            )
+        task, self._write_task = self._write_task, None
+        result = task.result()
+        if result is True:
+            return self.async_show_progress_done(next_step_id="finish")
+        if result == ABORT_ALREADY_COMMISSIONED:
+            return self.async_show_progress_done(next_step_id="already_commissioned")
+        self._failure = str(result)
+        return self.async_show_progress_done(next_step_id="commission_failed")
+
+    @callback
+    def _writer_done(self, writer: asyncio.Task[bool | str]) -> None:
+        """Save the password if the dialog closed while the writes ran."""
+        if not self._removed or writer.cancelled() or not self._writes_attempted:
+            return
+        assert self._password is not None and self._beacon_uuid is not None
+        assert self._adv is not None and self._discovery_info is not None
+        self.hass.async_create_task(
+            self.hass.config_entries.flow.async_init(
+                DOMAIN,
+                context={"source": SOURCE_IMPORT},
+                data={
+                    CONF_ADDRESS: self._discovery_info.address,
+                    CONF_PTI: self._adv.pti_code,
+                    CONF_PASSWORD: self._password,
+                    CONF_BEACON_UUID: str(self._beacon_uuid),
+                    "unique_id": self._adv.embedded_mac,
+                    "title": self._title,
+                },
+            )
+        )
+
+    async def async_step_import(self, import_data: dict[str, Any]) -> ConfigFlowResult:
+        """Keep a tag this integration wrote a password to after its dialog closed."""
+        data = dict(import_data)
+        await self.async_set_unique_id(data.pop("unique_id"))
+        self._abort_if_unique_id_configured()
+        title = data.pop("title")
+        return self.async_create_entry(title=title, data=data)
+
+    @callback
+    def async_remove(self) -> None:
+        """Note that the dialog went away."""
+        self._removed = True
+
+    async def async_step_finish(
+        self, user_input: dict[str, Any] | None = None
+    ) -> ConfigFlowResult:
+        """Create the entry and show the new password."""
+        return self._create_commissioned_entry()
+
+    async def async_step_already_commissioned(
+        self, user_input: dict[str, Any] | None = None
+    ) -> ConfigFlowResult:
+        """Stop without writing: someone else set this tag up."""
+        return self.async_abort(reason=ABORT_ALREADY_COMMISSIONED)
+
+    async def async_step_commission_failed(
+        self, user_input: dict[str, Any] | None = None
+    ) -> ConfigFlowResult:
+        """Say what went wrong and offer a retry."""
+        return self.async_show_menu(
+            step_id="commission_failed",
+            menu_options=[MENU_COMMISSION, MENU_PASSIVE_ONLY],
+            description_placeholders={
+                "name": self._title,
+                "reason": FAILURE_REASONS.get(self._failure, FAILURE_REASONS["commission_failed"]),
+            },
+        )
+
+    async def async_step_reauth(
+        self, entry_data: Mapping[str, Any]
+    ) -> ConfigFlowResult:
+        """Start when the tag refused the saved password."""
+        return await self.async_step_reauth_confirm()
+
+    async def async_step_reauth_confirm(
+        self, user_input: dict[str, Any] | None = None
+    ) -> ConfigFlowResult:
+        """Ask for the right password."""
+        return await self._async_password_update("reauth_confirm", self._get_reauth_entry(), user_input)
+
+    async def async_step_reconfigure(
+        self, user_input: dict[str, Any] | None = None
+    ) -> ConfigFlowResult:
+        """Change the saved password."""
+        return await self._async_password_update(
+            "reconfigure", self._get_reconfigure_entry(), user_input
+        )
+
+    async def _async_password_update(
+        self, step_id: str, entry: ConfigEntry, user_input: dict[str, Any] | None
+    ) -> ConfigFlowResult:
+        errors: dict[str, str] = {}
+        if entry.data.get(CONF_PTI) not in VERIFIED_GATT_PTI_CODES:
+            return self.async_abort(reason="no_password_needed")
+        if user_input is not None:
+            try:
+                password = normalize_password(user_input[CONF_PASSWORD])
+            except ValueError:
+                errors[CONF_PASSWORD] = "invalid_password"
+            else:
+                return self.async_update_reload_and_abort(
+                    entry, data_updates={CONF_PASSWORD: password}
+                )
+        return self.async_show_form(
+            step_id=step_id,
+            data_schema=vol.Schema({vol.Required(CONF_PASSWORD): PASSWORD_SELECTOR}),
+            errors=errors,
+            description_placeholders={"name": entry.title},
+        )
+
+    async def _async_commission(self) -> bool | str:
+        """Run one whole attempt: check, wait for the hold, write.
+
+        Returns True when the tag is set up with this flow's password,
+        ABORT_ALREADY_COMMISSIONED when someone else set it up, or an error
+        key. Nothing is written to a tag that reports it is set up already.
+        """
+        if self._password is None:
+            self._password = generate_owner_password()
+            self._beacon_uuid = uuid.uuid4()
+        if (precheck := self._precheck()) is not None:
+            return precheck
+        if (error := await self._async_wait_for_button()) is not None:
+            return error
+        return await self._async_write()
+
+    def _precheck(self) -> bool | str | None:
+        """Look at the newest advert before waiting for a button press.
+
+        The menu was built from the discovery advert, which can be old.
+        """
         if (last := self._last_advert()) is not None and last.is_commissioned:
-            # If this flow already wrote its password, the commissioned state
-            # is the result of that earlier attempt whose reply was lost.
+            # If this flow already wrote its password, the set-up state is the
+            # result of that earlier attempt whose reply was lost.
             return True if self._writes_attempted else ABORT_ALREADY_COMMISSIONED
+        return None
+
+    async def _async_wait_for_button(self) -> str | None:
+        """Return None once the tag reports its button held, else an error key."""
+        assert self._adv is not None and self._discovery_info is not None
+        mac = self._adv.embedded_mac
 
         def _button_held(service_info: BluetoothServiceInfoBleak) -> bool:
             adv = decode_manufacturer_data(service_info.manufacturer_data, mac)
@@ -254,13 +525,33 @@ class DewaltToolConnectConfigFlow(ConfigFlow, domain=DOMAIN):
             await bluetooth.async_process_advertisements(
                 self.hass,
                 _button_held,
-                BluetoothCallbackMatcher(address=address, connectable=False),
+                BluetoothCallbackMatcher(address=self._discovery_info.address, connectable=False),
                 BluetoothScanningMode.PASSIVE,
                 COMMISSION_BUTTON_WAIT_SECONDS,
             )
         except TimeoutError:
             return "no_button_press"
+        return None
 
+    def _last_advert(self) -> ToolConnectAdvertisement | None:
+        """Return the newest cached Tool Connect advert from this tag."""
+        assert self._adv is not None and self._discovery_info is not None
+        info = bluetooth.async_last_service_info(
+            self.hass, self._discovery_info.address, connectable=False
+        )
+        if info is None:
+            return None
+        return decode_manufacturer_data(info.manufacturer_data, self._adv.embedded_mac)
+
+    async def _async_write(self) -> bool | str:
+        """Connect, check the tag once more, and write this flow's password.
+
+        Returns True, ABORT_ALREADY_COMMISSIONED, or an error key.
+        """
+        assert self._adv is not None and self._discovery_info is not None
+        assert self._password is not None
+        address = self._discovery_info.address
+        mac = self._adv.embedded_mac
         ble_device = bluetooth.async_ble_device_from_address(
             self.hass, address, connectable=True
         )
@@ -392,46 +683,67 @@ class DewaltToolConnectConfigFlow(ConfigFlow, domain=DOMAIN):
 
 
 class DewaltToolConnectOptionsFlow(OptionsFlow):
-    """Change or clear the stored owner password."""
+    """Change or remove the saved password."""
 
     async def async_step_init(
         self, user_input: dict[str, Any] | None = None
     ) -> ConfigFlowResult:
-        """Manage the owner password."""
+        """Show what can be changed."""
+        if self.config_entry.data.get(CONF_PTI) not in VERIFIED_GATT_PTI_CODES:
+            return self.async_abort(reason="no_options")
+        options = ["change_password"]
+        if self.config_entry.data.get(CONF_PASSWORD):
+            options.append("remove_password")
+        return self.async_show_menu(
+            step_id="init",
+            menu_options=options,
+            description_placeholders={"name": self.config_entry.title},
+        )
+
+    async def async_step_change_password(
+        self, user_input: dict[str, Any] | None = None
+    ) -> ConfigFlowResult:
+        """Save a new password."""
         errors: dict[str, str] = {}
         if user_input is not None:
-            data = dict(self.config_entry.data)
-            raw = user_input.get(CONF_PASSWORD) or ""
-            if user_input.get(CONF_CLEAR_PASSWORD):
-                data.pop(CONF_PASSWORD, None)
-            elif raw.strip():
-                try:
-                    data[CONF_PASSWORD] = normalize_password(raw)
-                except ValueError:
-                    errors[CONF_PASSWORD] = "invalid_password"
-            if not errors:
-                old_data = dict(self.config_entry.data)
-                if data != old_data:
-                    self.hass.config_entries.async_update_entry(
-                        self.config_entry, data=data
-                    )
-                if (CONF_PASSWORD in data) != (CONF_PASSWORD in old_data):
-                    # The Identify button exists only while a password is stored.
-                    self.hass.config_entries.async_schedule_reload(
-                        self.config_entry.entry_id
-                    )
-                return self.async_create_entry(data={})
-
+            try:
+                password = normalize_password(user_input.get(CONF_PASSWORD) or "")
+            except ValueError:
+                errors[CONF_PASSWORD] = "invalid_password"
+            else:
+                return self._save({**self.config_entry.data, CONF_PASSWORD: password})
         return self.async_show_form(
-            step_id="init",
-            data_schema=vol.Schema(
-                {
-                    vol.Optional(CONF_PASSWORD): PASSWORD_SELECTOR,
-                    vol.Optional(CONF_CLEAR_PASSWORD, default=False): bool,
-                }
-            ),
+            step_id="change_password",
+            data_schema=vol.Schema({vol.Required(CONF_PASSWORD): PASSWORD_SELECTOR}),
             errors=errors,
-            description_placeholders={
-                "has_password": "yes" if self.config_entry.data.get(CONF_PASSWORD) else "no"
-            },
+            description_placeholders={"name": self.config_entry.title},
         )
+
+    async def async_step_remove_password(
+        self, user_input: dict[str, Any] | None = None
+    ) -> ConfigFlowResult:
+        """Remove the saved password after a warning."""
+        if user_input is not None:
+            data = dict(self.config_entry.data)
+            data.pop(CONF_PASSWORD, None)
+            return self._save(data)
+        return self.async_show_form(
+            step_id="remove_password",
+            data_schema=vol.Schema({}),
+            description_placeholders={"name": self.config_entry.title},
+        )
+
+    @callback
+    def _save(self, data: dict[str, Any]) -> ConfigFlowResult:
+        old_data = dict(self.config_entry.data)
+        if data != old_data:
+            self.hass.config_entries.async_update_entry(self.config_entry, data=data)
+        if (CONF_PASSWORD in data) != (CONF_PASSWORD in old_data):
+            # The Find it button exists only while a password is saved.
+            self.hass.config_entries.async_schedule_reload(self.config_entry.entry_id)
+        return self.async_create_entry(data={})
+
+
+async def _await_shielded(task: asyncio.Task[bool | str]) -> bool | str:
+    """Wait for a task without letting a cancel reach it."""
+    return await asyncio.shield(task)

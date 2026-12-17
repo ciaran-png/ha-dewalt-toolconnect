@@ -5,7 +5,7 @@ from __future__ import annotations
 import asyncio
 from collections.abc import Callable
 import dataclasses
-from datetime import datetime
+from datetime import datetime, timedelta
 import logging
 
 from homeassistant.components import bluetooth
@@ -18,6 +18,8 @@ from homeassistant.components.bluetooth.passive_update_processor import (
 )
 from homeassistant.config_entries import ConfigEntry
 from homeassistant.core import HomeAssistant, callback
+from homeassistant.helpers import area_registry as ar, device_registry as dr
+from homeassistant.util import dt as dt_util
 
 from .const import BUTTON_HELD_MAX_AGE_SECONDS
 from .models import TagUpdate, decode_manufacturer_data
@@ -33,6 +35,30 @@ def scanner_display_name(hass: HomeAssistant, source: str | None) -> str | None:
     if scanner is not None and getattr(scanner, "name", None):
         return scanner.name
     return source
+
+
+def scanner_area_name(hass: HomeAssistant, source: str | None) -> str | None:
+    """Return the area of the adapter or proxy that heard the tag, if it has one."""
+    if not source:
+        return None
+    registry = dr.async_get(hass)
+    mac = source.lower()
+    device = registry.async_get_device(
+        connections={(dr.CONNECTION_NETWORK_MAC, mac), (dr.CONNECTION_BLUETOOTH, source.upper())}
+    )
+    if device is None or not device.area_id:
+        return None
+    area = ar.async_get(hass).async_get_area(device.area_id)
+    return area.name if area else None
+
+
+def wall_clock_minute(monotonic_time: float | None) -> datetime | None:
+    """Turn an advert's monotonic receive time into a wall-clock minute."""
+    if monotonic_time is None:
+        return None
+    age = max(0.0, bluetooth.MONOTONIC_TIME() - monotonic_time)
+    seen = dt_util.utcnow() - timedelta(seconds=age)
+    return seen.replace(second=0, microsecond=0)
 
 
 def process_service_info(
@@ -53,6 +79,8 @@ def process_service_info(
         source=service_info.source,
         scanner_name=scanner_display_name(hass, service_info.source),
         device_name=entry.title,
+        last_seen=wall_clock_minute(getattr(service_info, "time", None)),
+        suggested_area=scanner_area_name(hass, service_info.source),
     )
 
 

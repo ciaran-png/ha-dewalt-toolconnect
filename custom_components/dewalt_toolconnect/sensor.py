@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+from datetime import datetime
+
 from homeassistant.components.bluetooth.passive_update_processor import (
     PassiveBluetoothDataProcessor,
     PassiveBluetoothDataUpdate,
@@ -25,6 +27,7 @@ from homeassistant.helpers.entity_platform import AddConfigEntryEntitiesCallback
 from .const import (
     CELL_HEALTH_OPTIONS,
     KEY_CELL_HEALTH,
+    KEY_LAST_SEEN,
     KEY_NEAREST_SCANNER,
     KEY_RAW_VOLTAGE,
     KEY_SIGNAL_STRENGTH,
@@ -63,6 +66,13 @@ SENSOR_DESCRIPTIONS: dict[str, SensorEntityDescription] = {
         state_class=SensorStateClass.MEASUREMENT,
         entity_category=EntityCategory.DIAGNOSTIC,
     ),
+    # When an adapter or proxy last heard the tag.
+    KEY_LAST_SEEN: SensorEntityDescription(
+        key=KEY_LAST_SEEN,
+        translation_key=KEY_LAST_SEEN,
+        device_class=SensorDeviceClass.TIMESTAMP,
+        entity_category=EntityCategory.DIAGNOSTIC,
+    ),
     # Name of the adapter or proxy that delivered the best recent advertisement.
     KEY_NEAREST_SCANNER: SensorEntityDescription(
         key=KEY_NEAREST_SCANNER,
@@ -73,7 +83,7 @@ SENSOR_DESCRIPTIONS: dict[str, SensorEntityDescription] = {
 
 def sensor_update_to_bluetooth_data_update(
     update: TagUpdate,
-) -> PassiveBluetoothDataUpdate[int | str | None]:
+) -> PassiveBluetoothDataUpdate[int | str | datetime | None]:
     """Convert a TagUpdate into a passive processor update."""
     values = build_sensor_values(update)
     return PassiveBluetoothDataUpdate(
@@ -117,6 +127,6 @@ class DewaltToolConnectSensorEntity(
     """A DEWALT Tool Connect sensor."""
 
     @property
-    def native_value(self) -> int | str | None:
+    def native_value(self) -> int | str | datetime | None:
         """Return the native value."""
         return self.processor.entity_data.get(self.entity_key)

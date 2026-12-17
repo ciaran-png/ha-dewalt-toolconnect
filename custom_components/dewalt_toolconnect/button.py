@@ -167,6 +167,8 @@ async def async_identify_tag(hass: HomeAssistant, entry: DewaltConfigEntry) -> N
                     translation_domain=DOMAIN,
                     translation_key="cannot_connect",
                 ) from err
+            # The link held and the tag said no: the saved password is wrong.
+            entry.async_start_reauth(hass)
             raise HomeAssistantError(
                 "The tag did not accept the Identify command. Check the owner password in the integration options.",
                 translation_domain=DOMAIN,

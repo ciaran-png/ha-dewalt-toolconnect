@@ -7,6 +7,7 @@ from __future__ import annotations
 
 from collections.abc import Mapping
 from dataclasses import dataclass
+from datetime import datetime
 
 from .const import (
     CELL_HEALTH_OPTIONS,
@@ -14,6 +15,7 @@ from .const import (
     KEY_BUTTON_HELD,
     KEY_CELL_HEALTH,
     KEY_COMMISSIONED,
+    KEY_LAST_SEEN,
     KEY_NEAREST_SCANNER,
     KEY_RAW_VOLTAGE,
     KEY_SIGNAL_STRENGTH,
@@ -37,6 +39,11 @@ class TagUpdate:
     # True when this update comes from a cached advert too old to show a live
     # button hold. Button held then reads off.
     button_stale: bool = False
+    # Wall-clock time of the newest advert, rounded down to the minute so
+    # the sensor changes at most once a minute.
+    last_seen: datetime | None = None
+    # Area of the adapter or proxy that heard the tag, offered for a new device.
+    suggested_area: str | None = None
 
 
 def decode_manufacturer_data(
@@ -70,12 +77,17 @@ def cell_health_name(code: int | None) -> str | None:
 
 
 def tag_title(adv: ToolConnectAdvertisement) -> str:
-    """Return a short display title such as 'DCE041 Tool Connect Tag (Rev 1) EEFF'."""
+    """Return a short name such as 'DEWALT tag EEFF'.
+
+    The model (for example DCE041 Tool Connect Tag (Rev 1)) stays on the
+    device page, so the name only needs to tell two tags apart.
+    """
     suffix = adv.embedded_mac.replace(":", "")[-4:]
-    return f"{adv.model_name} {suffix}"
+    kind = "chip" if "chip" in adv.model_name.lower() else "tag"
+    return f"DEWALT {kind} {suffix}"
 
 
-def build_sensor_values(update: TagUpdate) -> dict[str, int | str | None]:
+def build_sensor_values(update: TagUpdate) -> dict[str, int | str | datetime | None]:
     """Return sensor key to value for this update.
 
     For a Tool Connect frame every sensor the model carries gets a key, with
@@ -84,11 +96,13 @@ def build_sensor_values(update: TagUpdate) -> dict[str, int | str | None]:
     the last commissioned reading after an unpair. Frames without Tool Connect
     data (the interleaved iBeacon frame) carry only the radio fields.
     """
-    values: dict[str, int | str | None] = {}
+    values: dict[str, int | str | datetime | None] = {}
     if update.rssi is not None:
         values[KEY_SIGNAL_STRENGTH] = update.rssi
     if update.scanner_name:
         values[KEY_NEAREST_SCANNER] = update.scanner_name
+    if update.last_seen is not None:
+        values[KEY_LAST_SEEN] = update.last_seen
     adv = update.advertisement
     if adv is None:
         return values

@@ -90,6 +90,7 @@ class TestCoordinator(unittest.TestCase):
                     {
                         PassiveBluetoothEntityKey("signal_strength", None),
                         PassiveBluetoothEntityKey("nearest_scanner", None),
+                        PassiveBluetoothEntityKey("last_seen", None),
                     },
                 )
                 self.assertEqual(

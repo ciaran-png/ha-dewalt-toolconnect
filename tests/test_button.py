@@ -195,6 +195,7 @@ class TestIdentifyButton(unittest.IsolatedAsyncioTestCase):
         with self.assertRaises(HomeAssistantError) as ctx:
             await self.button.async_press()
         self.assertEqual(ctx.exception.translation_key, "identify_refused")
+        self.assertTrue(getattr(self.entry, "reauth_started", False))
         self.assertNotIn(TEST_PASSWORD, str(ctx.exception))
         self.assertEqual(self.calls[-1], "disconnect")
         self.client.disconnect.assert_awaited_once()

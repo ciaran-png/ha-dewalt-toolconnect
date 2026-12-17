@@ -52,23 +52,31 @@ class TestStrings(unittest.TestCase):
         source = Path(config_flow.__file__).read_text()
         config = self.strings["config"]
         errors = set(re.findall(r'errors\[[^\]]+\] = "([a-z_]+)"', source))
-        errors |= set(re.findall(r'return "([a-z_]+)"', source))
         self.assertTrue(errors <= set(config["error"]), errors - set(config["error"]))
+        # Commissioning failures show on a menu, as a plain reason line.
+        failures = set(re.findall(r'return "([a-z_]+)"', source))
+        self.assertTrue(failures <= set(config_flow.FAILURE_REASONS), failures)
         aborts = set(re.findall(r'reason="([a-z_]+)"', source)) | {
             "already_configured",
             config_flow.ABORT_ALREADY_COMMISSIONED,
         }
         for key in re.findall(r'description="([a-z_]+)"', source):
-            self.assertIn("{password}", config["create_entry"][key])
-        self.assertTrue(aborts <= set(config["abort"]), aborts - set(config["abort"]))
-        for step in re.findall(r'step_id="([a-z_]+)"', source):
-            if step == "init":
-                self.assertIn(step, self.strings["options"]["step"])
+            self.assertIn(key, config["create_entry"])
+        self.assertIn("{password}", config["create_entry"]["commissioned"])
+        self.assertEqual(
+            set(re.findall(r'progress_action="([a-z_]+)"', source)), set(config["progress"])
+        )
+        known = set(config["abort"]) | set(self.strings["options"]["abort"])
+        self.assertTrue(aborts <= known, aborts - known)
+        for step in re.findall(r'(?<!next_)step_id="([a-z_]+)"', source):
+            if step in self.strings["options"]["step"]:
+                pass
             else:
                 self.assertIn(step, config["step"])
-        menu = config["step"]["setup"]["menu_options"]
+        menu = set(config["step"]["setup"]["menu_options"])
+        menu |= set(config["step"]["setup_new"]["menu_options"])
         self.assertEqual(
-            set(menu),
+            menu,
             {config_flow.MENU_PASSWORD, config_flow.MENU_COMMISSION, config_flow.MENU_PASSIVE_ONLY},
         )
         for option in menu:

@@ -40,6 +40,7 @@ KEY_RAW_VOLTAGE = "coin_cell_raw_voltage"
 KEY_CELL_HEALTH = "cell_health"
 KEY_SIGNAL_STRENGTH = "signal_strength"
 KEY_NEAREST_SCANNER = "nearest_scanner"
+KEY_LAST_SEEN = "last_seen"
 
 # Binary sensor keys.
 KEY_BUTTON_HELD = "button_held"

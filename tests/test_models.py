@@ -115,7 +115,7 @@ class TestValues(unittest.TestCase):
 
     def test_title(self) -> None:
         adv = decode_manufacturer_data({SBD: COMMISSIONED})
-        self.assertEqual(tag_title(adv), "DCE041 Tool Connect Tag (Rev 1) BBAA")
+        self.assertEqual(tag_title(adv), "DEWALT tag BBAA")
         chip = decode_manufacturer_data({SBD: CHIP})
         assert chip is not None
         self.assertEqual(chip.pti_code, "FD0301")

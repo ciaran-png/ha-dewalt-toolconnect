@@ -26,4 +26,7 @@ def device_info_for_update(update: TagUpdate) -> dict[None, DeviceInfo]:
     }
     if update.device_name:
         fields["name"] = update.device_name
+    if update.suggested_area:
+        # Used only when the device is first created.
+        fields["suggested_area"] = update.suggested_area
     return {None: DeviceInfo(**fields)}

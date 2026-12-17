@@ -3,64 +3,150 @@
     "flow_title": "{name}",
     "step": {
       "user": {
-        "description": "Choose a DEWALT Tool Connect tag that Home Assistant can hear.",
+        "title": "Choose a tag",
+        "description": "Home Assistant can hear more than one DEWALT tag. Pick the one to add. The last 4 characters match the end of the code printed on the tag.",
         "data": {
           "address": "Tag"
+        },
+        "data_description": {
+          "address": "Tags that are already added are not listed."
+        }
+      },
+      "searching": {
+        "title": "Looking for tags"
+      },
+      "setup_new": {
+        "title": "Set up {name}",
+        "description": "This tag has not been set up yet. Home Assistant can set it up for you. No DEWALT account is needed.",
+        "menu_options": {
+          "commission": "Set it up now (recommended)",
+          "passive_only": "Just show its sensors"
+        },
+        "menu_option_descriptions": {
+          "commission": "Takes about a minute. You hold the tag's button once. Gives you Find it, which blinks the tag's light.",
+          "passive_only": "Temperature, cell health and where it was last heard. You can set it up later."
         }
       },
       "setup": {
         "title": "Set up {name}",
-        "description": "Choose how to add this tag. Every option gives you the passive sensors. The Identify button needs the tag's 8-character owner password.",
+        "description": "This tag was set up before, maybe in the DEWALT app. Enter its password to use Find it, or just show its sensors.",
         "menu_options": {
-          "password": "Enter the existing owner password",
-          "commission": "Commission locally (no cloud)",
-          "passive_only": "Passive sensors only, no password"
+          "password": "Enter its password",
+          "passive_only": "Just show its sensors"
+        },
+        "menu_option_descriptions": {
+          "password": "The 8-character password from when it was set up.",
+          "passive_only": "Temperature, cell health and where it was last heard. You can add the password later."
         }
       },
+      "confirm": {
+        "title": "Add {name}?",
+        "description": "This model shows its sensors only: temperature, cell health and where it was last heard."
+      },
       "password": {
-        "title": "Owner password for {name}",
-        "description": "Enter the tag's 8-character owner password. It uses A-Z and 0-9 only.",
+        "title": "Password for {name}",
+        "description": "Every set-up tag has a password of 8 letters and numbers. It was shown when the tag was set up, in the DEWALT app or here. Home Assistant needs it only for Find it.",
         "data": {
-          "password": "Owner password"
+          "password": "Password"
+        },
+        "data_description": {
+          "password": "8 characters, letters and numbers. Case does not matter."
         }
       },
       "commission": {
-        "title": "Commission {name}",
-        "description": "This writes a new random owner password to a factory tag and turns on steady beaconing. It uses no cloud account. Press Submit, then hold the tag's button for 5 to 6 seconds and let go. Holding it for more than 10 seconds powers the tag off. Home Assistant waits up to {wait} seconds for the button press. The password is shown once when commissioning finishes. Write it down then."
+        "title": "Get the tag ready",
+        "description": "Choose Next, then hold the tag's button for 5 seconds and let go.\n\nDo not hold it for 10 seconds or more. That turns the tag off."
+      },
+      "wait_for_button": {
+        "title": "Hold the button"
+      },
+      "writing": {
+        "title": "Setting up {name}"
+      },
+      "commission_failed": {
+        "title": "Setup did not finish",
+        "description": "{reason}\n\nNothing is lost. Choose Try again when you are ready.",
+        "menu_options": {
+          "commission": "Try again",
+          "passive_only": "Just show its sensors"
+        }
+      },
+      "reauth_confirm": {
+        "title": "Password for {name}",
+        "description": "The tag did not accept the saved password. Enter the right one. It was shown when the tag was set up.",
+        "data": {
+          "password": "Password"
+        },
+        "data_description": {
+          "password": "8 characters, letters and numbers. Case does not matter."
+        }
+      },
+      "reconfigure": {
+        "title": "Change the password for {name}",
+        "description": "Enter the tag's password. Home Assistant needs it only for Find it.",
+        "data": {
+          "password": "Password"
+        },
+        "data_description": {
+          "password": "8 characters, letters and numbers. Case does not matter."
+        }
       }
     },
     "error": {
-      "invalid_password": "The password must be exactly 8 characters, A-Z and 0-9 only.",
-      "no_button_press": "The tag did not report a button press in time. Try again and hold the button for 5 to 6 seconds.",
-      "not_connectable": "No Bluetooth adapter or proxy that can open connections hears this tag.",
-      "cannot_connect": "Could not connect to the tag. Move a Bluetooth proxy closer and try again.",
-      "commission_failed": "The commissioning writes did not finish and the tag does not report that it is commissioned. Try again. The same owner password is used on every try in this setup.",
-      "status_unreadable": "Could not read whether the tag is already commissioned, so nothing was written. Try again."
+      "invalid_password": "The password is 8 characters, letters A to Z and numbers 0 to 9."
     },
     "abort": {
-      "already_configured": "This tag is already configured.",
-      "already_in_progress": "Setup for this tag is already in progress.",
-      "no_devices_found": "No DEWALT Tool Connect tags were found.",
-      "not_supported": "This device is not a supported DEWALT Tool Connect tag.",
-      "already_commissioned": "This tag is already commissioned. Nothing was written. Set it up with its existing owner password instead."
+      "already_configured": "This tag is already set up. Find it under Settings, Devices and services.",
+      "already_in_progress": "This tag is already being set up in another window.",
+      "no_devices_found": "No new DEWALT tags heard. Wake the tag with a 3 second button hold, keep it near a Bluetooth adapter or proxy, then try again.",
+      "no_bluetooth": "Home Assistant has no Bluetooth adapter or proxy yet. Add one, then try again. [Set up Bluetooth]({url})",
+      "not_supported": "This is not a DEWALT Tool Connect tag that Home Assistant can read.",
+      "already_commissioned": "This tag was already set up, so nothing was written. Add it again and choose Enter its password.",
+      "no_password_needed": "This model has no password to change. It shows its sensors only.",
+      "reauth_successful": "Password saved. Find it works again.",
+      "reconfigure_successful": "Password saved."
     },
     "create_entry": {
-      "commissioned": "{name} is commissioned. Its owner password is {password}. Write it down now. It is not shown again. Home Assistant keeps a copy in this entry, but deleting the entry or clearing the password removes that copy, and the tag cannot be unpaired or set up again without the password."
+      "commissioned": "{name} is set up. Its password is **{password}**\n\nWrite it down now. You need it to set the tag up again, and nothing can read it back from the tag. Home Assistant keeps a copy until you delete this device.\n\nTo add its card, open a dashboard, choose Edit, then Add card, and pick DEWALT tag.",
+      "ready": "{name} is added. Find it is ready.\n\nTo add its card, open a dashboard, choose Edit, then Add card, and pick DEWALT tag.",
+      "ready_passive": "{name} is added.\n\nTo add its card, open a dashboard, choose Edit, then Add card, and pick DEWALT tag."
+    },
+    "progress": {
+      "searching": "Listening for tags. To wake one, hold its button for 3 seconds until the blue light blinks.",
+      "wait_for_button": "Hold the tag's button now for 5 seconds, then let go. Waiting up to {wait} seconds.",
+      "writing": "Button hold seen. Setting up {name} now. Keep it close. This takes up to 20 seconds."
     }
   },
   "options": {
     "step": {
       "init": {
-        "title": "Owner password",
-        "description": "A password is stored: {has_password}. Enter a new 8-character password to replace it, leave the field empty to keep it, or tick Clear to remove it. Write the password down before you clear it. The tag cannot be unpaired without it, and nothing can read it back from the tag.",
-        "data": {
-          "password": "New owner password",
-          "clear_password": "Clear the stored password"
+        "title": "{name}",
+        "description": "The password lets Home Assistant use Find it.",
+        "menu_options": {
+          "change_password": "Change the password",
+          "remove_password": "Remove the saved password"
         }
+      },
+      "change_password": {
+        "title": "Change the password",
+        "description": "Enter the tag's 8-character password.",
+        "data": {
+          "password": "Password"
+        },
+        "data_description": {
+          "password": "8 characters, letters and numbers. Case does not matter."
+        }
+      },
+      "remove_password": {
+        "title": "Remove the saved password?",
+        "description": "Write the password down first. The tag cannot be set up again without it, and nothing can read it back from the tag. Find it stops working until you add it again."
       }
     },
     "error": {
-      "invalid_password": "The password must be exactly 8 characters, A-Z and 0-9 only."
+      "invalid_password": "The password is 8 characters, letters A to Z and numbers 0 to 9."
+    },
+    "abort": {
+      "no_options": "This model has nothing to change. It shows its sensors only."
     }
   },
   "entity": {
@@ -79,6 +165,9 @@
       },
       "nearest_scanner": {
         "name": "Nearest scanner"
+      },
+      "last_seen": {
+        "name": "Last seen"
       }
     },
     "binary_sensor": {
@@ -92,22 +181,22 @@
   },
   "exceptions": {
     "no_password": {
-      "message": "No owner password is stored for this tag. Add it in the integration options."
+      "message": "No password is saved for this tag. Add it under the tag's settings, Configure."
     },
     "invalid_password": {
-      "message": "The stored owner password is not 8 characters A-Z and 0-9. Update it in the integration options."
+      "message": "The saved password is not 8 letters and numbers. Change it under the tag's settings, Configure."
     },
     "out_of_range": {
-      "message": "The tag is out of range of every Bluetooth adapter or proxy that can connect."
+      "message": "The tag is out of range of every Bluetooth adapter or proxy that can connect. Move it closer and try again."
     },
     "cannot_connect": {
-      "message": "Could not connect to the tag. Move a Bluetooth proxy closer and try again."
+      "message": "Could not connect to the tag. Move it closer to a Bluetooth proxy and try again."
     },
     "identify_refused": {
-      "message": "The tag did not accept the Identify command. Check the owner password in the integration options."
+      "message": "The tag did not accept the saved password. Home Assistant has asked for the right one under Settings, Devices and services."
     },
     "not_commissioned": {
-      "message": "The tag says it is not commissioned, so Identify was not sent. Set it up again or commission it first."
+      "message": "The tag says it is not set up, so nothing was sent. Add it again and choose Set it up now."
     }
   }
 }
