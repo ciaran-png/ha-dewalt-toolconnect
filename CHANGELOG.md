@@ -1,0 +1,17 @@
+# Changelog
+
+## 0.3.0, 2026-12-17
+
+- **Guided setup.** Home Assistant now walks you through it: it waits while you hold the tag's button, then sets the tag up and shows its password once. Add a tag that is already set up by typing its password, or add it for its sensors only.
+- **A password is no longer lost.** In 0.2.2, closing the setup window at the wrong moment could leave the tag expecting a password Home Assistant had not kept. It is now saved whenever it was sent to the tag.
+- **Wrong password?** Find it now asks you to type it again instead of failing quietly.
+- **A dashboard card comes with the integration.** It shows which room the tag is in, when it was heard, the battery, and a Find it button. Setup can put it on a dashboard for you.
+- **Rooms.** Nearest scanner now has a `room` attribute: the area of the adapter or proxy that heard the tag. Give each proxy a room in Home Assistant and the card shows it.
+- **Last seen** is a new sensor.
+- Existing tags keep working with the same entity ids.
+
+Checked on one real tag: the sensors, the room and the card after the update. The new setup screens were tested with a pretend tag in a private Home Assistant, not yet on a tag fresh from the box.
+
+## 0.2.2 and earlier
+
+See the [releases page](https://github.com/ciaran-png/ha-dewalt-toolconnect/releases).

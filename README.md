@@ -4,6 +4,11 @@ A local Bluetooth Low Energy (BLE) integration for DEWALT Tool Connect tags. It 
 
 Built by Ciarán Trevino ([@ciaran-png](https://github.com/ciaran-png)).
 
+<p align="center">
+  <img alt="The DEWALT tag card: Impact driver, Garage, heard just now, battery excellent, Find it" src="docs/images/card.png" width="520"><br>
+  <sub>The card that comes with the integration. Names are placeholders.</sub>
+</p>
+
 <!-- ha-marketplace:exclude-start -->
 [![Open your Home Assistant instance and open this repository in the Marketplace.](https://my.home-assistant.io/badges/marketplace_repository.svg)](https://my.home-assistant.io/redirect/marketplace_repository/?owner=ciaran-png&repository=ha-dewalt-toolconnect&category=integration)
 [![Open your Home Assistant instance and start setting up DEWALT Tool Connect.](https://my.home-assistant.io/badges/config_flow_start.svg)](https://my.home-assistant.io/redirect/config_flow_start/?domain=dewalt_toolconnect)
@@ -81,7 +86,7 @@ The connection through a proxy took 6 to 22 seconds. If the setup says it could 
 
 The integration brings its own card, **DEWALT tag**. Nothing to download. When a tag is set up, the integration adds the card to **Settings > Dashboards > Resources** by itself (one entry, updated on each version, removed with the last tag and added again as soon as Home Assistant finds a tag). If your resources are set in YAML, it loads the card another way instead.
 
-If you chose a dashboard during setup, the card is already at the end of it. To add it yourself, open a dashboard and choose **Edit**, then **Add card**. It opens on **By entity**: pick any of the tag's sensors, then scroll the cards on the right past **Suggestions** to **DEWALT tag** under **Community**, and choose it. Or choose **By card** and search for **DEWALT tag**. The only setting you need is the tag.
+If you chose a dashboard during setup, the card is already on it. To add it yourself, open a dashboard and choose **Edit**, then **Add card**. It opens on **By entity**: pick any of the tag's sensors, then scroll the cards on the right past **Suggestions** to **DEWALT tag** under **Community**, and choose it. Or choose **By card** and search for **DEWALT tag**. The only setting you need is the tag.
 
 **When to refresh.** A browser tab reads the card list once, the first time it shows a dashboard. If the tab showed a dashboard (or was opened at the main address, which starts on one) before the tag was set up, refresh it once. A tab that stayed in Settings until setup finished needs no refresh. With resources set in YAML, a tab opened before Home Assistant first found the tag needs one refresh.
 
