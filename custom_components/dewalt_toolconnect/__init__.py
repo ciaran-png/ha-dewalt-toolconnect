@@ -7,7 +7,9 @@ from functools import partial
 import logging
 
 from homeassistant.const import Platform
-from homeassistant.core import HomeAssistant
+from homeassistant.core import Event, HomeAssistant, callback
+from homeassistant.helpers import area_registry as ar
+from homeassistant.helpers import device_registry as dr
 from homeassistant.helpers import config_validation as cv
 from homeassistant.helpers.event import async_track_time_interval
 from homeassistant.helpers.typing import ConfigType
@@ -55,6 +57,14 @@ async def async_setup_entry(hass: HomeAssistant, entry: DewaltConfigEntry) -> No
             timedelta(seconds=CACHE_REFRESH_SECONDS),
         )
     )
+
+    @callback
+    def _registry_changed(_event: Event) -> None:
+        # A proxy moved to another room, or a room renamed: show it now.
+        coordinator.async_refresh_from_cache()
+
+    for event_type in (dr.EVENT_DEVICE_REGISTRY_UPDATED, ar.EVENT_AREA_REGISTRY_UPDATED):
+        entry.async_on_unload(hass.bus.async_listen(event_type, _registry_changed))
 
 
 async def async_unload_entry(hass: HomeAssistant, entry: DewaltConfigEntry) -> None:

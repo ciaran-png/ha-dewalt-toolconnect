@@ -44,6 +44,8 @@ class TagUpdate:
     last_seen: datetime | None = None
     # Area of the adapter or proxy that heard the tag, offered for a new device.
     suggested_area: str | None = None
+    # Room (area) of the adapter or proxy that heard this advert, if it has one.
+    room: str | None = None
 
 
 def decode_manufacturer_data(

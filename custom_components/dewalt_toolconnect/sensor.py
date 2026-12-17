@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from datetime import datetime
+from typing import Any
 
 from homeassistant.components.bluetooth.passive_update_processor import (
     PassiveBluetoothDataProcessor,
@@ -135,3 +136,24 @@ class DewaltToolConnectSensorEntity(
             # A timestamp restored from storage after a restart comes back as text.
             return dt_util.parse_datetime(value)
         return value
+
+    async def async_added_to_hass(self) -> None:
+        """Also rewrite the receiver sensor when only its room changes."""
+        await super().async_added_to_hass()
+        if self.entity_description.key != KEY_NEAREST_SCANNER:
+            return
+        coordinator = getattr(self.processor, "coordinator", None)
+        if coordinator is not None and hasattr(coordinator, "async_add_room_listener"):
+            self.async_on_remove(coordinator.async_add_room_listener(self.async_write_ha_state))
+
+    @property
+    def extra_state_attributes(self) -> dict[str, Any] | None:
+        """The receiver sensor carries the room that receiver sits in.
+
+        Absent when the receiver has no area, and after a restart until the
+        first advert, so a restored sensor simply has no room yet.
+        """
+        if self.entity_description.key != KEY_NEAREST_SCANNER:
+            return None
+        room = getattr(getattr(self.processor, "coordinator", None), "last_room", None)
+        return {"room": room} if room else None

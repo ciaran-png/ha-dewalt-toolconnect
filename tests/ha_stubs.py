@@ -509,7 +509,7 @@ def install() -> None:
         CONF_ADDRESS="address",
         CONF_PASSWORD="password",
     )
-    _module("homeassistant.core", HomeAssistant=HomeAssistant, callback=callback)
+    _module("homeassistant.core", Event=object, HomeAssistant=HomeAssistant, callback=callback)
     _module("homeassistant.exceptions", HomeAssistantError=HomeAssistantError)
     _module("homeassistant.data_entry_flow", AbortFlow=AbortFlow)
     _module(
@@ -525,6 +525,7 @@ def install() -> None:
         "homeassistant.helpers.device_registry",
         CONNECTION_BLUETOOTH="bluetooth",
         CONNECTION_NETWORK_MAC="mac",
+        EVENT_DEVICE_REGISTRY_UPDATED="device_registry_updated",
         DeviceInfo=DeviceInfo,
         async_get=lambda hass: hass.device_registry,
     )
@@ -533,7 +534,11 @@ def install() -> None:
         config_entry_only_config_schema=lambda domain: None,
     )
     _module("homeassistant.helpers.typing", ConfigType=dict)
-    _module("homeassistant.helpers.area_registry", async_get=lambda hass: hass.area_registry)
+    _module(
+        "homeassistant.helpers.area_registry",
+        EVENT_AREA_REGISTRY_UPDATED="area_registry_updated",
+        async_get=lambda hass: hass.area_registry,
+    )
     _module("homeassistant.util")
     _module(
         "homeassistant.util.dt",
@@ -647,6 +652,7 @@ class FakeHass:
     def __init__(self, entries: list[ConfigEntry] | None = None) -> None:
         self.config_entries = FakeConfigEntries(entries)
         self.tracked_intervals: list[tuple[Callable, Any]] = []
+        self.bus = types.SimpleNamespace(async_listen=lambda *_a, **_k: (lambda: None))
         self.device_registry = _FakeRegistry()
         self.area_registry = _FakeRegistry()
 
@@ -663,6 +669,10 @@ class _FakeRegistry:
     def __init__(self) -> None:
         self.devices: dict[Any, Any] = {}
         self.areas: dict[str, Any] = {}
+        self.by_id: dict[str, Any] = {}
+
+    def async_get(self, device_id: str) -> Any:
+        return self.by_id.get(device_id)
 
     def async_get_device(self, *, connections: set) -> Any:
         return next((d for c in connections if (d := self.devices.get(c))), None)

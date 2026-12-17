@@ -210,7 +210,8 @@ class TestSetup(unittest.IsolatedAsyncioTestCase):
         )
         self.assertEqual(len(hass.tracked_intervals), 1)
         self.assertEqual(hass.tracked_intervals[0][1].total_seconds(), 30)
-        self.assertEqual(len(entry.unload_callbacks), 2)
+        # Start, cache refresh, and the two registry listeners for the room.
+        self.assertEqual(len(entry.unload_callbacks), 4)
 
         # Platforms register processors, then data flows to entities.
         added = []

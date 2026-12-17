@@ -56,6 +56,59 @@ def scanner_area_name(hass: HomeAssistant, source: str | None) -> str | None:
     return area.name if area else None
 
 
+def _receiver_devices(registry: dr.DeviceRegistry, source: str) -> list[dr.DeviceEntry]:
+    """Return the registry devices that carry the receiver's address."""
+    found: list[dr.DeviceEntry] = []
+    for connection in (
+        (dr.CONNECTION_BLUETOOTH, source.upper()),
+        (dr.CONNECTION_NETWORK_MAC, source.lower()),
+    ):
+        if hasattr(registry, "async_get_devices"):  # Home Assistant 2026.12 and later.
+            matches = registry.async_get_devices(connections={connection})
+        else:
+            matches = [d for d in [registry.async_get_device(connections={connection})] if d]
+        found.extend(d for d in matches if d not in found)
+    return found
+
+
+def scanner_room_name(hass: HomeAssistant, source: str | None) -> str | None:
+    """Return the room (area) of the adapter or proxy that heard the tag.
+
+    A proxy shows up as an ESPHome device and a bluetooth device, and the
+    room can sit on either. Look at the devices with the receiver's address
+    first, then the device they hang off (via_device_id), then the other
+    devices of the same config entry. Every step is an indexed lookup, so
+    this is cheap enough to run on each advert, and a proxy moved to another
+    room shows at once.
+    """
+    if not source:
+        return None
+    registry = dr.async_get(hass)
+    devices = _receiver_devices(registry, source)
+    area_id = next((d.area_id for d in devices if d.area_id), None)
+    if area_id is None:
+        for device in devices:
+            via = getattr(device, "via_device_id", None)
+            parent = registry.async_get(via) if via else None
+            if parent is not None and parent.area_id:
+                area_id = parent.area_id
+                break
+    if area_id is None:
+        by_entry = getattr(getattr(registry, "devices", None), "get_devices_for_config_entry_id", None)
+        if by_entry is not None:
+            for device in devices:
+                for entry_id in getattr(device, "config_entries", ()) or ():
+                    area_id = next((d.area_id for d in by_entry(entry_id) if d.area_id), None)
+                    if area_id:
+                        break
+                if area_id:
+                    break
+    if area_id is None:
+        return None
+    area = ar.async_get(hass).async_get_area(area_id)
+    return area.name if area else None
+
+
 def wall_clock_minute(monotonic_time: float | None) -> datetime | None:
     """Turn an advert's monotonic receive time into a wall-clock minute."""
     if monotonic_time is None:
@@ -85,6 +138,7 @@ def process_service_info(
         device_name=entry.title,
         last_seen=wall_clock_minute(getattr(service_info, "time", None)),
         suggested_area=scanner_area_name(hass, service_info.source),
+        room=scanner_room_name(hass, service_info.source),
     )
 
 
@@ -108,11 +162,55 @@ class DewaltToolConnectCoordinator(PassiveBluetoothProcessorCoordinator[TagUpdat
             logger,
             address=address,
             mode=BluetoothScanningMode.PASSIVE,
-            update_method=update_method,
+            update_method=self._track_room(update_method),
             connectable=False,
         )
         # One GATT session at a time per tag.
         self.gatt_lock = asyncio.Lock()
+        # Room of the receiver that heard the tag last. Memory only: after a
+        # restart it comes back with the first advert or cached advert.
+        self.last_room: str | None = None
+        self._room_changed = False
+        self._room_listeners: list[Callable[[], None]] = []
+
+    def _track_room(
+        self, update_method: Callable[[BluetoothServiceInfoBleak], TagUpdate]
+    ) -> Callable[[BluetoothServiceInfoBleak], TagUpdate]:
+        """Wrap the update method so the coordinator remembers the room."""
+
+        def _update(service_info: BluetoothServiceInfoBleak) -> TagUpdate:
+            update = update_method(service_info)
+            if update.source and update.room != self.last_room:
+                self.last_room = update.room
+                self._room_changed = True
+            return update
+
+        return _update
+
+    @callback
+    def async_add_room_listener(self, listener: Callable[[], None]) -> Callable[[], None]:
+        """Call listener when the room changes; returns the remove function."""
+        self._room_listeners.append(listener)
+        return lambda: self._room_listeners.remove(listener)
+
+    @callback
+    def _async_notify_room(self) -> None:
+        """Tell listeners about a new room, once, after the processors ran."""
+        if not self._room_changed:
+            return
+        self._room_changed = False
+        for listener in list(self._room_listeners):
+            listener()
+
+    @callback
+    def _async_handle_bluetooth_event(
+        self,
+        service_info: BluetoothServiceInfoBleak,
+        change: bluetooth.BluetoothChange,
+    ) -> None:
+        """Handle an advert, then report a room change."""
+        super()._async_handle_bluetooth_event(service_info, change)
+        self._async_notify_room()
 
     @callback
     def async_refresh_from_cache(self, _now: datetime | None = None) -> None:
@@ -134,3 +232,4 @@ class DewaltToolConnectCoordinator(PassiveBluetoothProcessorCoordinator[TagUpdat
             # can say "held" forever. An old cached frame is not a live hold.
             update = dataclasses.replace(update, button_stale=True)
         self.async_set_updated_data(update)
+        self._async_notify_room()
