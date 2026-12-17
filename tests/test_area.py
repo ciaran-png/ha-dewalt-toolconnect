@@ -9,12 +9,12 @@ import ha_stubs
 
 ha_stubs.install()
 
-from common import COMMISSIONED, SBD
+from common import COMMISSIONED, SBD  # noqa: E402
 
-from custom_components.dewalt_toolconnect.coordinator import scanner_area_name
-from custom_components.dewalt_toolconnect.entity import device_info_for_update
-from custom_components.dewalt_toolconnect.models import TagUpdate
-from custom_components.dewalt_toolconnect.parser import decode_manufacturer_payload
+from custom_components.dewalt_toolconnect.coordinator import scanner_area_name  # noqa: E402
+from custom_components.dewalt_toolconnect.entity import device_info_for_update  # noqa: E402
+from custom_components.dewalt_toolconnect.models import TagUpdate  # noqa: E402
+from custom_components.dewalt_toolconnect.parser import decode_manufacturer_payload  # noqa: E402
 
 PROXY = "AA:AA:AA:00:00:FA"
 
