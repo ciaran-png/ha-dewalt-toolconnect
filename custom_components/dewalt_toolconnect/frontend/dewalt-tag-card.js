@@ -194,7 +194,8 @@ class DewaltTagCard extends HTMLElement {
     this._error = false;
     this._render();
     try {
-      await this._hass.callService("button", "press", { entity_id: id });
+      // No toast: the result shows on the card itself.
+      await this._hass.callService("button", "press", { entity_id: id }, undefined, false);
       this._note = "Blinking for 10 seconds.";
     } catch (err) {
       this._note = (err && err.message) || "Could not reach the tag.";
@@ -248,7 +249,7 @@ class DewaltTagCard extends HTMLElement {
     } else {
       status = seen ? `Seen ${ago(seen, now)}` : "Seen just now";
     }
-    if (mode !== "away" && mode !== "empty" && live(nearState)) status += `, near ${nearState.state}`;
+    if (mode !== "away" && mode !== "empty" && live(nearState)) status += `, near ${String(nearState.state).replace(/\s*\([0-9A-F:]{11,17}\)\s*$/i, "")}`;
 
     let body;
     if (mode === "empty") {
@@ -284,7 +285,12 @@ class DewaltTagCard extends HTMLElement {
         ${facts.length ? `<div class="row"><div class="facts">${facts.join("")}</div></div>` : ""}
         ${this._note ? `<div class="note ${this._error ? "error" : ""}" aria-live="polite">${esc(this._note)}</div>` : ""}`;
     }
-    this.shadowRoot.innerHTML = `<style>${STYLE}</style><ha-card class="${mode}" style="--dw-accent: var(--warning-color, #ffa600)">${body}</ha-card>`;
+    const html = `<style>${STYLE}</style><ha-card class="${mode}" style="--dw-accent: var(--warning-color, #ffa600)">${body}</ha-card>`;
+    // Home Assistant sends hass on every state change in the house. Only
+    // rebuild when this card's content changed, so focus and taps survive.
+    if (html === this._html) return;
+    this._html = html;
+    this.shadowRoot.innerHTML = html;
   }
 }
 
