@@ -85,7 +85,7 @@ ha-card {
 .titles { min-width: 0; flex: 1; }
 .name {
   font-size: var(--ha-font-size-l, 16px); font-weight: var(--ha-font-weight-medium, 500); line-height: 1.3;
-  display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; overflow-wrap: anywhere;
+  display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden;
 }
 .status {
   font-size: var(--ha-font-size-s, 12px); color: var(--secondary-text-color); line-height: 1.4;
@@ -118,7 +118,7 @@ button:focus-visible, .setup:focus-visible { outline: 2px solid var(--primary-co
 .note.error { color: var(--error-color, #db4437); }
 .setup {
   display: flex; align-items: center; gap: 8px; text-decoration: none; cursor: pointer;
-  font-size: var(--ha-font-size-s, 12px); color: var(--primary-color); background: none; border: none; padding: 8px 0; font-family: inherit; min-height: 44px;
+  font-size: var(--ha-font-size-s, 12px); color: var(--primary-color); background: none; border: none; padding: 8px 0; font-family: inherit; min-height: 44px; text-align: left;
 }
 .stale .facts, .stale .chip { opacity: .6; }
 .empty { color: var(--secondary-text-color); font-size: var(--ha-font-size-m, 14px); }
@@ -126,6 +126,10 @@ button:focus-visible, .setup:focus-visible { outline: 2px solid var(--primary-co
   .held ha-icon { animation: dw-pulse 1s ease-in-out infinite; }
 }
 @keyframes dw-pulse { 50% { opacity: .35; } }
+@container (max-width: 240px) {
+  .icon { display: none; }
+  .head { gap: var(--ha-space-2, 8px); }
+}
 @container (max-width: 320px) {
   .find .label { display: none; }
   .find { padding: 0; width: 44px; justify-content: center; }
