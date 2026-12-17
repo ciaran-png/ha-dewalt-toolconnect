@@ -100,7 +100,7 @@ async def async_identify_tag(hass: HomeAssistant, entry: DewaltConfigEntry) -> N
     stored = entry.data.get(CONF_PASSWORD)
     if not stored:
         raise HomeAssistantError(
-            "No owner password is stored for this tag. Add it in the integration options.",
+            "No password is saved for this tag. Add it under the tag's settings, Configure.",
             translation_domain=DOMAIN,
             translation_key="no_password",
         )
@@ -108,7 +108,7 @@ async def async_identify_tag(hass: HomeAssistant, entry: DewaltConfigEntry) -> N
         password = normalize_password(stored)
     except ValueError as err:
         raise HomeAssistantError(
-            "The stored owner password is not 8 characters A-Z and 0-9. Update it in the integration options.",
+            "The saved password is not 8 letters and numbers. Change it under the tag's settings, Configure.",
             translation_domain=DOMAIN,
             translation_key="invalid_password",
         ) from err
@@ -125,7 +125,7 @@ async def async_identify_tag(hass: HomeAssistant, entry: DewaltConfigEntry) -> N
     )
     if newest is not None and not newest.is_commissioned:
         raise HomeAssistantError(
-            "The tag says it is not commissioned, so Identify was not sent. Set it up again or commission it first.",
+            "The tag says it is not set up, so nothing was sent. Delete this device, then add the tag again and choose Set it up now.",
             translation_domain=DOMAIN,
             translation_key="not_commissioned",
         )
@@ -133,7 +133,7 @@ async def async_identify_tag(hass: HomeAssistant, entry: DewaltConfigEntry) -> N
     ble_device = bluetooth.async_ble_device_from_address(hass, address, connectable=True)
     if ble_device is None:
         raise HomeAssistantError(
-            "The tag is out of range of every Bluetooth adapter or proxy that can connect.",
+            "The tag is out of range of every Bluetooth adapter or proxy that can connect. Move it closer and try again.",
             translation_domain=DOMAIN,
             translation_key="out_of_range",
         )
@@ -149,7 +149,7 @@ async def async_identify_tag(hass: HomeAssistant, entry: DewaltConfigEntry) -> N
             )
         except (BleakError, TimeoutError) as err:
             raise HomeAssistantError(
-                "Could not connect to the tag. Move a Bluetooth proxy closer and try again.",
+                "Could not connect to the tag. Move it closer to a Bluetooth proxy and try again.",
                 translation_domain=DOMAIN,
                 translation_key="cannot_connect",
             ) from err
@@ -163,14 +163,14 @@ async def async_identify_tag(hass: HomeAssistant, entry: DewaltConfigEntry) -> N
             if isinstance(err, TimeoutError) or not client.is_connected:
                 # The link dropped or stalled. That says nothing about the password.
                 raise HomeAssistantError(
-                    "Could not connect to the tag. Move a Bluetooth proxy closer and try again.",
+                    "Could not connect to the tag. Move it closer to a Bluetooth proxy and try again.",
                     translation_domain=DOMAIN,
                     translation_key="cannot_connect",
                 ) from err
             # The link held and the tag said no: the saved password is wrong.
             entry.async_start_reauth(hass)
             raise HomeAssistantError(
-                "The tag did not accept the Identify command. Check the owner password in the integration options.",
+                "The tag did not accept the saved password. Home Assistant has asked for the right one under Settings, Devices and services.",
                 translation_domain=DOMAIN,
                 translation_key="identify_refused",
             ) from err
