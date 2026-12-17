@@ -55,7 +55,7 @@
       },
       "commission": {
         "title": "Get the tag ready",
-        "description": "Choose Next, then hold the tag's button for 5 seconds and let go.\n\nDo not hold it for 10 seconds or more. That turns the tag off."
+        "description": "Choose Submit, then hold the tag's button for 5 seconds and let go.\n\nDo not hold it for 10 seconds or more. That turns the tag off."
       },
       "wait_for_button": {
         "title": "Hold the button"

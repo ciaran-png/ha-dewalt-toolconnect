@@ -8,9 +8,11 @@ import logging
 
 from homeassistant.const import Platform
 from homeassistant.core import HomeAssistant
+from homeassistant.helpers import config_validation as cv
 from homeassistant.helpers.event import async_track_time_interval
+from homeassistant.helpers.typing import ConfigType
 
-from .const import CACHE_REFRESH_SECONDS, CONF_ADDRESS
+from .const import CACHE_REFRESH_SECONDS, CONF_ADDRESS, DOMAIN
 from .coordinator import (
     DewaltConfigEntry,
     DewaltToolConnectCoordinator,
@@ -20,6 +22,17 @@ from .coordinator import (
 PLATFORMS: list[Platform] = [Platform.BINARY_SENSOR, Platform.BUTTON, Platform.SENSOR]
 
 _LOGGER = logging.getLogger(__name__)
+
+CONFIG_SCHEMA = cv.config_entry_only_config_schema(DOMAIN)
+
+
+async def async_setup(hass: HomeAssistant, config: ConfigType) -> bool:
+    """Load the dashboard card once, before any tag is set up."""
+    # Imported here so the tests that stub Home Assistant need no frontend.
+    from .frontend import async_register_card  # noqa: PLC0415
+
+    await async_register_card(hass)
+    return True
 
 
 async def async_setup_entry(hass: HomeAssistant, entry: DewaltConfigEntry) -> None:
