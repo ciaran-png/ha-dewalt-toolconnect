@@ -84,12 +84,12 @@ ha-card {
 .away .icon { --dw-accent: var(--disabled-text-color, #9e9e9e); }
 .titles { min-width: 0; flex: 1; }
 .name {
-  font-size: var(--ha-font-size-l, 16px); font-weight: var(--ha-font-weight-medium, 500);
-  white-space: nowrap; overflow: hidden; text-overflow: ellipsis; line-height: 1.3;
+  font-size: var(--ha-font-size-l, 16px); font-weight: var(--ha-font-weight-medium, 500); line-height: 1.3;
+  display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; overflow-wrap: anywhere;
 }
 .status {
-  font-size: var(--ha-font-size-s, 12px); color: var(--secondary-text-color);
-  white-space: nowrap; overflow: hidden; text-overflow: ellipsis; line-height: 1.4;
+  font-size: var(--ha-font-size-s, 12px); color: var(--secondary-text-color); line-height: 1.4;
+  display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden;
 }
 .chip {
   flex: none; display: inline-flex; align-items: center; gap: 4px;
@@ -106,7 +106,7 @@ ha-card {
 .facts { display: flex; gap: var(--ha-space-2, 8px); flex-wrap: wrap; min-width: 0; }
 .held { color: var(--dw-accent); border-color: color-mix(in srgb, var(--dw-accent) 50%, transparent); background: color-mix(in srgb, var(--dw-accent) 12%, transparent); }
 .find {
-  display: inline-flex; align-items: center; gap: 6px; min-height: 44px; padding: 0 16px;
+  display: inline-flex; align-items: center; gap: 6px; min-height: 44px; padding: 0 16px; margin-left: auto;
   border-radius: 22px; border: none; cursor: pointer; font-family: inherit;
   font-size: var(--ha-font-size-m, 14px); font-weight: var(--ha-font-weight-medium, 500);
   color: var(--dw-accent); background: color-mix(in srgb, var(--dw-accent) 16%, transparent);
@@ -126,9 +126,9 @@ button:focus-visible, .setup:focus-visible { outline: 2px solid var(--primary-co
   .held ha-icon { animation: dw-pulse 1s ease-in-out infinite; }
 }
 @keyframes dw-pulse { 50% { opacity: .35; } }
-@container (max-width: 300px) {
+@container (max-width: 320px) {
   .find .label { display: none; }
-  .find { padding: 0 12px; }
+  .find { padding: 0; width: 44px; justify-content: center; }
 }
 `;
 
@@ -252,10 +252,10 @@ class DewaltTagCard extends HTMLElement {
     } else {
       const health = live(healthState) ? healthState.state : null;
       const healthChip = health
-        ? `<button class="chip ${health === "low" || health === "critical" ? health : ""}" data-more="${esc(ents.cell_health)}" aria-label="${esc(HEALTH_WORDS[health] || "Battery")}"><ha-icon icon="${health === "critical" ? "mdi:battery-alert-variant-outline" : health === "low" ? "mdi:battery-low" : "mdi:battery-high"}"></ha-icon>${esc((HEALTH_WORDS[health] || health).replace("Battery ", ""))}</button>`
+        ? `<button class="chip ${health === "low" || health === "critical" ? health : ""}" data-more="${esc(ents.cell_health)}" aria-label="${esc(HEALTH_WORDS[health] || "Battery")}"><ha-icon icon="${health === "critical" ? "mdi:battery-alert-variant-outline" : health === "low" ? "mdi:battery-low" : "mdi:battery-high"}"></ha-icon>${esc(HEALTH_WORDS[health] || health)}</button>`
         : "";
       const held = heldState && heldState.state === "on";
-      const facts = [];
+      const facts = healthChip ? [healthChip] : [];
       if (held) facts.push(`<button class="chip held" data-more="${esc(ents.button_held)}"><ha-icon icon="mdi:gesture-tap-button"></ha-icon>Button held</button>`);
       if (this._config.show_temperature && live(tempState)) {
         const unit = tempState.attributes.unit_of_measurement || "";
@@ -275,9 +275,9 @@ class DewaltTagCard extends HTMLElement {
             <div class="name">${esc(name)}</div>
             <div class="status" role="status" aria-label="${esc(name)}: ${esc(status)}">${esc(status)}</div>
           </div>
-          ${healthChip}
+          ${action}
         </div>
-        ${facts.length || action ? `<div class="row"><div class="facts">${facts.join("")}</div>${action}</div>` : ""}
+        ${facts.length ? `<div class="row"><div class="facts">${facts.join("")}</div></div>` : ""}
         ${this._note ? `<div class="note ${this._error ? "error" : ""}" aria-live="polite">${esc(this._note)}</div>` : ""}`;
     }
     this.shadowRoot.innerHTML = `<style>${STYLE}</style><ha-card class="${mode}" style="--dw-accent: var(--warning-color, #ffa600)">${body}</ha-card>`;
