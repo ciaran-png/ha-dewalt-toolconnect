@@ -48,29 +48,47 @@ Home Assistant before 2026.11, with HACS, can't install this release. It needs 2
 
 ## Set up a tag
 
-1. Wake the tag if it is asleep: hold its button for 3 to 5 seconds until the blue LED blinks.
-2. Home Assistant discovers it by manufacturer ID `254` (`0x00FE`) or service UUID `0xFACE`. Open the discovered card under **Settings > Devices & services**. You can also add it from **Add integration > DEWALT Tool Connect**.
-3. Pick one of three options:
-   - **Enter the existing owner password.** For a tag that is already set up. The password is 8 characters, A-Z and 0-9.
-   - **Commission locally (no cloud).** Only for a factory `DCE041` Rev 1 tag that has never been set up. See below.
-   - **Passive sensors only, no password.** You get the sensors but no Identify button. You can add a password later under **Configure**.
+1. Open **Settings > Devices & services**. A tag Home Assistant has heard shows up under **Discovered** with its name, for example "DEWALT tag 0A1B". Choose **Add**. If it is not there, choose **Add integration > DEWALT Tool Connect**: with one tag in range it goes straight to that tag, and with none it listens for 30 seconds while you wake the tag with a 3 second button hold.
+2. Home Assistant offers only what fits the tag:
+   - **A new tag:** **Set it up now (recommended)** or **Just show its sensors**.
+   - **A tag that was set up before** (for example in the DEWALT app): **Enter its password** or **Just show its sensors**.
+   - **Models without a verified setup** get one confirm screen and their sensors.
+3. On the last screen, name the device and pick its area. If the tag was heard by a Bluetooth proxy that already has an area, Home Assistant suggests that area.
 
-Each tag is keyed by the MAC address carried inside its advertisement, so a tag heard by several proxies is added once.
+**The password.** Every set-up tag has a password of 8 letters and numbers. Home Assistant needs it only for **Find it**, which blinks the tag's light. Without it you still get every sensor. Change or remove it later under the device's **Configure**, or with **Reconfigure** on the integration entry. If the tag ever refuses the saved password, Home Assistant asks for the right one under **Settings > Devices & services**.
 
-### Local commissioning
+### Set it up now
 
-This sets up a factory tag without the DeWalt app or account.
+No DEWALT app or account is needed.
 
-1. Choose **Commission locally** and press **Submit**.
-2. Hold the tag's button for 5 to 6 seconds, then let go. Do not hold it for more than 10 seconds: that powers the tag off. Home Assistant waits up to 30 seconds.
-3. Home Assistant connects and reads the tag's commissioned state. If the tag reports commissioned or an unknown value, nothing is written. If the tag refuses the read while the link is up, which a factory tag does through an ESPHome proxy, Home Assistant relies on the advertisement that started the session, which reported "not commissioned" with the button held. It then writes a new random owner password, the first pairing date if it is empty, a new beacon UUID, turns on steady beaconing, and marks the tag commissioned. The session is capped at 15 seconds and always ends with a disconnect.
-4. **The new owner password is shown once,** on the screen that confirms the new entry. Write it down. Home Assistant keeps a copy in the config entry, but deleting the entry or clearing the password removes that copy, and the tag cannot be unpaired or set up again without it.
+1. Choose **Set it up now**, read the one-line instruction, and press **Submit**.
+2. A countdown appears. Hold the tag's button for 5 seconds, then let go. Do not hold it for 10 seconds or more: that turns the tag off.
+3. As soon as Home Assistant sees the hold, the screen changes to **Setting up the tag**. That takes up to 20 seconds.
+4. **The password is shown once,** on the last screen, after the device already exists, so closing the dialog cannot lose it. Write it down. Home Assistant keeps a copy until you delete the device, but nothing can read it back from the tag.
+
+If something goes wrong, the screen says what happened and offers **Try again** (the same password is used every time) or **Just show its sensors**. If the dialog is closed while the tag is being written, the writes still finish and the device is still added with its password.
+
+What happens under the hood: Home Assistant connects and reads the tag's set-up state first. If the tag reports it is set up, or the state is unknown, nothing is written. If the tag refuses that read while the link is up, which a factory tag does through an ESPHome proxy, Home Assistant relies on the advertisement that started the session, which reported "not set up" with the button held. It then writes a new random password, the first pairing date if it is empty, a new beacon UUID, turns on steady beaconing, and marks the tag set up. The session is capped at 15 seconds and always ends with a disconnect.
 
 If a write fails, a retry in the same setup reuses the same password. If the final write's reply is lost but the tag then advertises that it is commissioned, the entry is created with that password.
 
 Commissioning through Home Assistant was verified on 2026-12-10, on Home Assistant 2026.11.3, through an ESPHome Bluetooth proxy: every write was acknowledged, the tag then advertised that it was commissioned, and temperature and cell health came back. Commissioning through Home Assistant's own local Bluetooth adapter is not verified: the one attempt failed to connect with a BlueZ authentication error. Home Assistant picks the scanner itself.
 
-The connection through a proxy took 6 to 22 seconds. If the setup says it could not connect or saw no button press, press **Submit** again in the same setup and hold the button again. The same password is reused.
+The connection through a proxy took 6 to 22 seconds. If the setup says it could not connect or saw no button press, choose **Try again** and hold the button again. The same password is reused.
+
+## Dashboard card
+
+The integration brings its own card, **DEWALT tag**. Nothing to download and no resource to add: it loads with Home Assistant. Open a dashboard, choose **Edit > Add card**, and pick **DEWALT tag**, or pick any of a tag's sensors and take the suggested card. The only setting you need is the tag.
+
+It shows when and where the tag was last heard ("Seen 2 min ago, near Garage proxy"), its battery health, a **Button held** chip while the button is down, and a **Find it** button when a password is saved. An out-of-range tag turns grey with the time it was last heard. In YAML:
+
+```yaml
+type: custom:dewalt-tag-card
+device: <device id>   # the visual editor fills this in
+show_temperature: false
+```
+
+Limits: Home Assistant cannot place a card on a dashboard for you, the automatic suggestion needs Home Assistant 2026.6 or later, and Google Cast dashboards do not load integration cards.
 
 ## Entities
 
@@ -81,9 +99,10 @@ The connection through a proxy took 6 to 22 seconds. If the setup says it could 
 | Cell health (diagnostic) | Excellent, Good, Low or Critical from a 2-bit code. `DCE041` Rev 1 only. Unknown while the tag is not commissioned. Only Excellent has been seen on real hardware. |
 | Signal strength (diagnostic) | RSSI of the best recent advertisement, in dBm. |
 | Nearest scanner | The adapter or proxy that heard the tag best. Useful for rough room presence. |
+| Last seen (diagnostic) | When an adapter or proxy last heard the tag, to the minute. |
 | Button held | On while the tag's button is held down. See below. |
 | Commissioned (diagnostic) | On when the tag reports that it is set up. |
-| Identify (button) | Blinks the blue LED for 10 seconds. `DCE041` Rev 1 only, and only while an owner password is stored. |
+| Identify (button) | Blinks the blue LED for 10 seconds. The card calls it **Find it**. `DCE041` Rev 1 only, and only while a password is saved. |
 
 Identify was verified through Home Assistant on 2026-12-10, on Home Assistant 2026.11.3, through an ESPHome Bluetooth proxy that Home Assistant chose itself. It worked twice: once with the old password, and once with the password from a commissioning run through Home Assistant. Both times the tag acknowledged every write and the authentication result read back afterwards was `01`, and on the second run the owner watched the blue LED blink. Identify through Home Assistant's own local Bluetooth adapter has not been run.
 
