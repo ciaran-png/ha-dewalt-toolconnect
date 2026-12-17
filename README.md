@@ -83,7 +83,7 @@ The integration brings its own card, **DEWALT tag**. Nothing to download. When a
 
 If you chose a dashboard during setup, the card is already at the end of it. To add it yourself, open a dashboard and choose **Edit**, then **Add card**. It opens on **By entity**: pick any of the tag's sensors, then scroll the cards on the right past **Suggestions** to **DEWALT tag** under **Community**, and choose it. Or choose **By card** and search for **DEWALT tag**. The only setting you need is the tag.
 
-**When to refresh.** A browser tab reads the card list once, the first time it shows a dashboard. If the tab showed a dashboard (or was opened at the main address, which starts on one) before the tag was set up, refresh it once. A tab that stayed in Settings until setup finished needs no refresh. With resources set in YAML, every tab that was open during setup needs one refresh.
+**When to refresh.** A browser tab reads the card list once, the first time it shows a dashboard. If the tab showed a dashboard (or was opened at the main address, which starts on one) before the tag was set up, refresh it once. A tab that stayed in Settings until setup finished needs no refresh. With resources set in YAML, a tab opened before Home Assistant first found the tag needs one refresh.
 
 It shows when and where the tag was last heard ("Seen 2 min ago, near Garage proxy"), its battery health, a **Button held** chip while the button is down, and a **Find it** button when a password is saved. An out-of-range tag turns grey with the time it was last heard. In YAML:
 
