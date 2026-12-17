@@ -24,3 +24,20 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - uses: home-assistant/actions/hassfest@master
+
+  tests:
+    name: Tests
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.14"
+      - name: Install Home Assistant and test tools
+        run: pip install -r requirements_test.txt
+      - name: Run the tests
+        run: |
+          PYTHONPATH=.:tests python -m unittest discover -s tests
+          PYTHONPATH=.:tests pytest -q tests/test_card_setup.py
