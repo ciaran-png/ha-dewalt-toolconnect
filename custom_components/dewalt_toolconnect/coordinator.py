@@ -3,10 +3,10 @@
 from __future__ import annotations
 
 import asyncio
-from collections.abc import Callable
 import dataclasses
-from datetime import datetime, timedelta
 import logging
+from collections.abc import Callable
+from datetime import datetime, timedelta
 
 from homeassistant.components import bluetooth
 from homeassistant.components.bluetooth import (
@@ -18,7 +18,8 @@ from homeassistant.components.bluetooth.passive_update_processor import (
 )
 from homeassistant.config_entries import ConfigEntry
 from homeassistant.core import HomeAssistant, callback
-from homeassistant.helpers import area_registry as ar, device_registry as dr
+from homeassistant.helpers import area_registry as ar
+from homeassistant.helpers import device_registry as dr
 from homeassistant.util import dt as dt_util
 
 from .const import BUTTON_HELD_MAX_AGE_SECONDS
@@ -43,10 +44,13 @@ def scanner_area_name(hass: HomeAssistant, source: str | None) -> str | None:
         return None
     registry = dr.async_get(hass)
     mac = source.lower()
-    device = registry.async_get_device(
-        connections={(dr.CONNECTION_NETWORK_MAC, mac), (dr.CONNECTION_BLUETOOTH, source.upper())}
-    )
-    if device is None or not device.area_id:
+    connections = {(dr.CONNECTION_NETWORK_MAC, mac), (dr.CONNECTION_BLUETOOTH, source.upper())}
+    if hasattr(registry, "async_get_devices"):  # Home Assistant 2026.12 and later.
+        devices = registry.async_get_devices(connections=connections)
+    else:
+        devices = [d for d in [registry.async_get_device(connections=connections)] if d]
+    device = next((d for d in devices if d.area_id), None)
+    if device is None:
         return None
     area = ar.async_get(hass).async_get_area(device.area_id)
     return area.name if area else None

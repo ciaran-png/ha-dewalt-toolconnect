@@ -16,8 +16,8 @@
         "title": "Looking for tags"
       },
       "setup_new": {
-        "title": "Set up {name}",
-        "description": "This tag has not been set up yet. Home Assistant can set it up for you. No DEWALT account is needed.",
+        "title": "Set up your tag",
+        "description": "Home Assistant found {name}. It has not been set up yet. Home Assistant can set it up for you. No DEWALT account is needed.",
         "menu_options": {
           "commission": "Set it up now (recommended)",
           "passive_only": "Just show its sensors"
@@ -28,8 +28,8 @@
         }
       },
       "setup": {
-        "title": "Set up {name}",
-        "description": "This tag was set up before, maybe in the DEWALT app. Enter its password to use Find it, or just show its sensors.",
+        "title": "Set up your tag",
+        "description": "Home Assistant found {name}. It was set up before, maybe in the DEWALT app. Enter its password to use Find it, or just show its sensors.",
         "menu_options": {
           "password": "Enter its password",
           "passive_only": "Just show its sensors"
@@ -40,11 +40,11 @@
         }
       },
       "confirm": {
-        "title": "Add {name}?",
-        "description": "This model shows its sensors only: temperature, cell health and where it was last heard."
+        "title": "Add this tag?",
+        "description": "Home Assistant found {name}. This model shows its sensors only: temperature, cell health and where it was last heard."
       },
       "password": {
-        "title": "Password for {name}",
+        "title": "Enter the tag's password",
         "description": "Every set-up tag has a password of 8 letters and numbers. It was shown when the tag was set up, in the DEWALT app or here. Home Assistant needs it only for Find it.",
         "data": {
           "password": "Password"
@@ -61,7 +61,7 @@
         "title": "Hold the button"
       },
       "writing": {
-        "title": "Setting up {name}"
+        "title": "Setting up the tag"
       },
       "commission_failed": {
         "title": "Setup did not finish",
@@ -72,8 +72,8 @@
         }
       },
       "reauth_confirm": {
-        "title": "Password for {name}",
-        "description": "The tag did not accept the saved password. Enter the right one. It was shown when the tag was set up.",
+        "title": "Enter the tag's password",
+        "description": "{name} did not accept the saved password. Enter the right one. It was shown when the tag was set up.",
         "data": {
           "password": "Password"
         },
@@ -82,8 +82,8 @@
         }
       },
       "reconfigure": {
-        "title": "Change the password for {name}",
-        "description": "Enter the tag's password. Home Assistant needs it only for Find it.",
+        "title": "Change the password",
+        "description": "Enter the password for {name}. Home Assistant needs it only for Find it.",
         "data": {
           "password": "Password"
         },
@@ -120,8 +120,8 @@
   "options": {
     "step": {
       "init": {
-        "title": "{name}",
-        "description": "The password lets Home Assistant use Find it.",
+        "title": "Tag settings",
+        "description": "The password lets Home Assistant use Find it on {name}.",
         "menu_options": {
           "change_password": "Change the password",
           "remove_password": "Remove the saved password"

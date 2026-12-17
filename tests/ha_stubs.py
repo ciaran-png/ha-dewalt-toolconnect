@@ -10,9 +10,8 @@ that.
 from __future__ import annotations
 
 import asyncio
-import datetime
-
 import dataclasses
+import datetime
 import enum
 import sys
 import time
@@ -270,6 +269,7 @@ class DeviceInfo:
     model: str | None = None
     model_id: str | None = None
     name: str | None = None
+    suggested_area: str | None = None
 
 
 class TextSelectorType(enum.StrEnum):
