@@ -79,7 +79,7 @@ The connection through a proxy took 6 to 22 seconds. If the setup says it could 
 
 ## Dashboard card
 
-The integration brings its own card, **DEWALT tag**. Nothing to download. When a tag is set up, the integration adds the card to **Settings > Dashboards > Resources** by itself (one entry, updated on each version, removed with the last tag). If your resources are set in YAML, it loads the card another way instead.
+The integration brings its own card, **DEWALT tag**. Nothing to download. When a tag is set up, the integration adds the card to **Settings > Dashboards > Resources** by itself (one entry, updated on each version, removed with the last tag and added again as soon as Home Assistant finds a tag). If your resources are set in YAML, it loads the card another way instead.
 
 If you chose a dashboard during setup, the card is already at the end of it. To add it yourself, open a dashboard and choose **Edit**, then **Add card**. It opens on **By entity**: pick any of the tag's sensors, then scroll the cards on the right past **Suggestions** to **DEWALT tag** under **Community**, and choose it. Or choose **By card** and search for **DEWALT tag**. The only setting you need is the tag.
 
