@@ -39,6 +39,12 @@ async def async_setup(hass: HomeAssistant, config: ConfigType) -> bool:
 
 async def async_setup_entry(hass: HomeAssistant, entry: DewaltConfigEntry) -> None:
     """Set up a DEWALT Tool Connect tag from a config entry."""
+    if getattr(hass, "data", {}).get(f"{DOMAIN}_card_registered") == "resource":
+        # Puts the card resource back if the last tag was removed and a new
+        # one added in this run.
+        from .frontend import async_register_card  # noqa: PLC0415
+
+        await async_register_card(hass)
     address: str = entry.data[CONF_ADDRESS]
     coordinator = DewaltToolConnectCoordinator(
         hass,
@@ -70,3 +76,10 @@ async def async_setup_entry(hass: HomeAssistant, entry: DewaltConfigEntry) -> No
 async def async_unload_entry(hass: HomeAssistant, entry: DewaltConfigEntry) -> None:
     """Unload a config entry."""
     await hass.config_entries.async_unload_platforms_or_raise(entry, PLATFORMS)
+
+
+async def async_remove_entry(hass: HomeAssistant, entry: DewaltConfigEntry) -> None:
+    """The last tag removed takes its dashboard resource with it."""
+    from .frontend import async_unregister_card  # noqa: PLC0415
+
+    await async_unregister_card(hass, entry.entry_id)

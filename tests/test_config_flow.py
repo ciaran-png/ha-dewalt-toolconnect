@@ -713,3 +713,92 @@ class TestReauthAndReconfigure(unittest.IsolatedAsyncioTestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class TestAddCard(TestCommission):
+    """The optional card question: asked once, never after a password write."""
+
+    async def asyncSetUp(self) -> None:
+        await super().asyncSetUp()
+        self.flow.context["source"] = "bluetooth"
+        self.asked = AsyncMock(return_value=[("wall", "Wall"), ("lovelace", "Home")])
+        p = patch.object(config_flow, "async_dashboard_choices", self.asked)
+        p.start()
+        self.addCleanup(p.stop)
+
+    async def test_asked_before_the_button_hold_and_password_shown_once(self) -> None:
+        result = await self.flow.async_step_commission()
+        self.assertEqual((result["type"], result["step_id"]), ("form", "add_card"))
+        (key,) = result["data_schema"].schema
+        self.assertEqual(key.default(), "lovelace")
+        self.wait.assert_not_called()
+        self.assertFalse(self.flow._writes_attempted)
+        result = await self.flow.async_step_add_card({"dashboard": "wall"})
+        self.assertEqual((result["type"], result["step_id"]), ("form", "commission"))
+        result = await _commission(self.flow)
+        self.assertEqual(result["type"], "create_entry")
+        self.assertEqual(result["description"], "commissioned")
+        self.assertEqual(result["data"]["password"], TEST_PASSWORD)
+        self.assertNotIn("dashboard", result["data"])
+        self.assertEqual(self.flow._card_dashboard, "wall")
+        self.asked.assert_awaited_once()
+
+    async def test_no_form_between_a_write_and_the_entry(self) -> None:
+        # The question was never asked (no dashboard at first), then writes fail.
+        self.asked.return_value = []
+        self.client.write_gatt_char.side_effect = BleakError("gone")
+        result = await _commission(self.flow)
+        self.assertTrue(self.flow._writes_attempted)
+        self.asked.return_value = [("wall", "Wall")]
+        self.flow._card_choices = None  # even if a dashboard appears now
+        result = await self.flow.async_step_passive_only()
+        self.assertEqual(result["type"], "create_entry")
+        self.assertEqual(result["description"], "commissioned")
+        self.assertIsNone(await self.flow._async_ask_card("commission"))
+
+    async def test_retry_does_not_ask_again(self) -> None:
+        await self.flow.async_step_commission()
+        await self.flow.async_step_add_card({"dashboard": "not_now"})
+        result = await self.flow.async_step_commission()
+        self.assertEqual(result["step_id"], "commission")
+        self.asked.assert_awaited_once()
+
+    async def test_reauth_reconfigure_and_import_never_ask(self) -> None:
+        for source in ("reauth", "reconfigure", "import"):
+            self.flow.context["source"] = source
+            self.flow._card_choices = None
+            self.assertIsNone(await self.flow._async_ask_card("commission"))
+        self.asked.assert_not_awaited()
+
+    async def test_hook_never_raises(self) -> None:
+        async def boom(*_a):
+            raise RuntimeError("anything")
+
+        self.flow._card_dashboard = "wall"
+        result = {"type": "create_entry", "description": "commissioned"}
+        with patch.object(config_flow, "async_finish_card", boom):
+            self.assertIs(await self.flow.async_on_create_entry(result), result)
+
+
+class TestAddCardPasswordPaths(unittest.IsolatedAsyncioTestCase):
+    async def asyncSetUp(self) -> None:
+        self.flow = _flow()
+        await _run(self.flow.async_step_bluetooth(_info({SBD: COMMISSIONED})))
+        self.flow.context["source"] = "bluetooth"
+        p = patch.object(config_flow, "async_dashboard_choices", AsyncMock(return_value=[("wall", "Wall")]))
+        p.start()
+        self.addCleanup(p.stop)
+
+    async def test_password_path_asks_first_then_creates(self) -> None:
+        result = await self.flow.async_step_password()
+        self.assertEqual(result["step_id"], "add_card")
+        result = await self.flow.async_step_add_card({"dashboard": "wall"})
+        self.assertEqual(result["step_id"], "password")
+        result = await self.flow.async_step_password({"password": TEST_PASSWORD})
+        self.assertEqual((result["type"], result["description"]), ("create_entry", "ready"))
+
+    async def test_passive_path_asks_then_creates(self) -> None:
+        result = await self.flow.async_step_passive_only()
+        self.assertEqual(result["step_id"], "add_card")
+        result = await self.flow.async_step_add_card({"dashboard": "not_now"})
+        self.assertEqual((result["type"], result["description"]), ("create_entry", "ready_passive"))

@@ -130,9 +130,11 @@ class _FlowBase:
         data_schema: Any = None,
         errors: dict[str, str] | None = None,
         description_placeholders: dict[str, str] | None = None,
+        last_step: bool | None = None,
     ) -> dict[str, Any]:
         return {
             "type": "form",
+            "last_step": last_step,
             "step_id": step_id,
             "data_schema": data_schema,
             "errors": errors or {},
@@ -281,6 +283,32 @@ class TextSelectorType(enum.StrEnum):
 class TextSelectorConfig:
     type: TextSelectorType = TextSelectorType.TEXT
     autocomplete: str | None = None
+
+
+class SelectSelectorMode(enum.StrEnum):
+    LIST = "list"
+    DROPDOWN = "dropdown"
+
+
+def SelectOptionDict(*, value: str, label: str) -> dict[str, str]:  # noqa: N802
+    return {"value": value, "label": label}
+
+
+@dataclasses.dataclass(kw_only=True)
+class SelectSelectorConfig:
+    options: list[dict[str, str]]
+    mode: SelectSelectorMode | None = None
+    translation_key: str | None = None
+
+
+class SelectSelector:
+    def __init__(self, config: SelectSelectorConfig) -> None:
+        self.config = config
+
+    def __call__(self, value: Any) -> str:
+        if value not in [o["value"] for o in self.config.options]:
+            raise ValueError("not an option")
+        return value
 
 
 class TextSelector:
@@ -552,6 +580,10 @@ def install() -> None:
         TextSelector=TextSelector,
         TextSelectorConfig=TextSelectorConfig,
         TextSelectorType=TextSelectorType,
+        SelectOptionDict=SelectOptionDict,
+        SelectSelector=SelectSelector,
+        SelectSelectorConfig=SelectSelectorConfig,
+        SelectSelectorMode=SelectSelectorMode,
     )
     _module("homeassistant.components")
     _module(

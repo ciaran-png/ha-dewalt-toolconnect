@@ -27,11 +27,16 @@ from homeassistant.config_entries import (
 )
 from homeassistant.core import callback
 from homeassistant.helpers.selector import (
+    SelectOptionDict,
+    SelectSelector,
+    SelectSelectorConfig,
+    SelectSelectorMode,
     TextSelector,
     TextSelectorConfig,
     TextSelectorType,
 )
 
+from .card_setup import NOT_NOW, async_dashboard_choices, async_finish_card, pick_default
 from .const import (
     COMMISSION_BUTTON_WAIT_SECONDS,
     COMMISSION_CONFIRM_SECONDS,
@@ -65,6 +70,9 @@ MENU_PASSIVE_ONLY = "passive_only"
 
 ABORT_ALREADY_COMMISSIONED = "already_commissioned"
 
+CARD_TYPE = "custom:dewalt-tag-card"
+CONF_DASHBOARD = "dashboard"
+
 BLUETOOTH_SETUP_URL = (
     "https://my.home-assistant.io/redirect/config_flow_start/?domain=bluetooth"
 )
@@ -96,6 +104,16 @@ def setup_menu_options(adv: ToolConnectAdvertisement) -> list[str]:
     return [MENU_COMMISSION, MENU_PASSIVE_ONLY]
 
 
+async def _async_load_card(hass: Any) -> None:
+    """Make sure dashboards load the card. Never stops the setup dialog."""
+    try:
+        from .frontend import async_register_card  # noqa: PLC0415
+
+        await async_register_card(hass)
+    except Exception:  # noqa: BLE001
+        _LOGGER.debug("Could not load the card", exc_info=True)
+
+
 class DewaltToolConnectConfigFlow(ConfigFlow, domain=DOMAIN):
     """Handle a config flow for DEWALT Tool Connect."""
 
@@ -123,6 +141,11 @@ class DewaltToolConnectConfigFlow(ConfigFlow, domain=DOMAIN):
         self._import_sent = False
         # Monotonic time the last write session ended, for advert freshness.
         self._writes_ended: float | None = None
+        # Dashboards offered for the card (asked once, first setup only), the
+        # one picked, and the step to go back to after the question.
+        self._card_choices: list[tuple[str, str]] | None = None
+        self._card_dashboard: str | None = None
+        self._after_card: tuple[str, dict[str, Any] | None] | None = None
 
     @staticmethod
     @callback
@@ -147,6 +170,8 @@ class DewaltToolConnectConfigFlow(ConfigFlow, domain=DOMAIN):
         self, discovery_info: BluetoothServiceInfoBleak
     ) -> ConfigFlowResult:
         """Handle a tag found by Bluetooth discovery."""
+        # A tag found at boot starts here before any entry exists: load the card now.
+        await _async_load_card(self.hass)
         adv = decode_manufacturer_data(discovery_info.manufacturer_data)
         if adv is None:
             return self.async_abort(reason="not_supported")
@@ -180,6 +205,8 @@ class DewaltToolConnectConfigFlow(ConfigFlow, domain=DOMAIN):
         self, user_input: dict[str, Any] | None = None
     ) -> ConfigFlowResult:
         """Pick a tag. Skip the list when only one tag is heard."""
+        if user_input is None:
+            await _async_load_card(self.hass)
         if user_input is not None:
             return await self._async_pick(user_input[CONF_ADDRESS])
 
@@ -265,6 +292,8 @@ class DewaltToolConnectConfigFlow(ConfigFlow, domain=DOMAIN):
     ) -> ConfigFlowResult:
         """Add a model that only has passive sensors."""
         if user_input is not None:
+            if (ask := await self._async_ask_card("confirm", {})) is not None:
+                return ask
             return self._create_entry({}, description="ready_passive")
         return self.async_show_form(
             step_id="confirm",
@@ -276,6 +305,8 @@ class DewaltToolConnectConfigFlow(ConfigFlow, domain=DOMAIN):
         self, user_input: dict[str, Any] | None = None
     ) -> ConfigFlowResult:
         """Take the password of a tag that was set up before."""
+        if user_input is None and (ask := await self._async_ask_card("password")) is not None:
+            return ask
         errors: dict[str, str] = {}
         if user_input is not None:
             try:
@@ -299,6 +330,8 @@ class DewaltToolConnectConfigFlow(ConfigFlow, domain=DOMAIN):
             # A failed attempt may still have set the tag up with this flow's
             # password. Keep it, or nobody could ever set the tag up again.
             return self._create_commissioned_entry()
+        if (ask := await self._async_ask_card("passive_only")) is not None:
+            return ask
         return self._create_entry({}, description="ready_passive")
 
     async def async_step_commission(
@@ -307,6 +340,10 @@ class DewaltToolConnectConfigFlow(ConfigFlow, domain=DOMAIN):
         """Explain the button hold, then wait for it on Next."""
         assert self._adv is not None and self._discovery_info is not None
         if user_input is None:
+            # Asked before the button hold, so nothing waits between the
+            # password write and the entry that keeps it.
+            if (ask := await self._async_ask_card("commission")) is not None:
+                return ask
             return self.async_show_form(
                 step_id="commission",
                 data_schema=vol.Schema({}),
@@ -484,6 +521,74 @@ class DewaltToolConnectConfigFlow(ConfigFlow, domain=DOMAIN):
         self._removed = True
         if self._writer is None or self._writer.done():
             self._async_save_written_password()
+
+    async def _async_ask_card(
+        self, then: str, then_input: dict[str, Any] | None = None
+    ) -> ConfigFlowResult | None:
+        """Ask once, in a first setup, whether to add the card to a dashboard.
+
+        Returns None (go on without asking) after any password write was
+        attempted, outside a first setup, when it was asked already, or when
+        no dashboard can take the card.
+        """
+        if (
+            self._card_choices is not None
+            or self._writes_attempted
+            or self.context.get("source") not in ("bluetooth", "user")
+        ):
+            return None
+        try:
+            self._card_choices = await async_dashboard_choices(self.hass)
+        except Exception:  # noqa: BLE001
+            _LOGGER.debug("Could not list dashboards for the card", exc_info=True)
+            self._card_choices = []
+        if not self._card_choices:
+            return None
+        self._after_card = (then, then_input)
+        return await self.async_step_add_card()
+
+    async def async_step_add_card(
+        self, user_input: dict[str, Any] | None = None
+    ) -> ConfigFlowResult:
+        """Optional: put the tag's card on a dashboard once it is added."""
+        assert self._card_choices and self._after_card is not None
+        if user_input is not None:
+            self._card_dashboard = user_input[CONF_DASHBOARD]
+            step, step_input = self._after_card
+            return await getattr(self, f"async_step_{step}")(step_input)
+        options = [SelectOptionDict(value=key, label=title) for key, title in self._card_choices]
+        options.append(SelectOptionDict(value=NOT_NOW, label="Not now"))
+        return self.async_show_form(
+            step_id="add_card",
+            data_schema=vol.Schema(
+                {
+                    vol.Required(
+                        CONF_DASHBOARD, default=pick_default(self._card_choices)
+                    ): SelectSelector(
+                        SelectSelectorConfig(
+                            options=options,
+                            mode=SelectSelectorMode.LIST,
+                            translation_key="add_card",
+                        )
+                    )
+                }
+            ),
+            # Last only when the entry is created right after it.
+            last_step=self._after_card[0] in ("confirm", "passive_only"),
+            description_placeholders={"name": self._title},
+        )
+
+    async def async_on_create_entry(self, result: ConfigFlowResult) -> ConfigFlowResult:
+        """The entry is set up and its device exists: add the card if asked.
+
+        Runs after the entry that keeps any password is saved. Never raises,
+        so the done screen with the password always shows.
+        """
+        try:
+            return await async_finish_card(self.hass, result, self._card_dashboard, CARD_TYPE)
+        except Exception:  # noqa: BLE001
+            _LOGGER.warning("Could not add the card", exc_info=True)
+            return result
 
     async def async_step_finish(
         self, user_input: dict[str, Any] | None = None

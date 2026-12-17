@@ -24,7 +24,8 @@
   "dependencies": [
     "bluetooth_adapters",
     "frontend",
-    "http"
+    "http",
+    "lovelace"
   ],
   "documentation": "https://github.com/ciaran-png/ha-dewalt-toolconnect",
   "integration_type": "device",

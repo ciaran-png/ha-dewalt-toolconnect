@@ -90,6 +90,16 @@
         "data_description": {
           "password": "8 characters, letters and numbers. Case does not matter."
         }
+      },
+      "add_card": {
+        "title": "Add the card to a dashboard?",
+        "description": "Put the card for {name} on a dashboard when it is added. It goes at the end, and you can move or remove it later.",
+        "data": {
+          "dashboard": "Dashboard"
+        },
+        "data_description": {
+          "dashboard": "Only dashboards you have edited yourself are listed. Choose Not now to skip this."
+        }
       }
     },
     "error": {
@@ -107,9 +117,15 @@
       "reconfigure_successful": "Password saved."
     },
     "create_entry": {
-      "commissioned": "{name} is set up. Its password is **{password}**\n\nWrite it down now. You need it to set the tag up again, and nothing can read it back from the tag. Home Assistant keeps a copy until you delete this device.\n\nTo add its card, refresh the page first, then open a dashboard, choose Edit, then Add card, and pick DEWALT tag.",
-      "ready": "{name} is added. Find it is ready.\n\nTo add its card, refresh the page first, then open a dashboard, choose Edit, then Add card, and pick DEWALT tag.",
-      "ready_passive": "{name} is added.\n\nTo add its card, refresh the page first, then open a dashboard, choose Edit, then Add card, and pick DEWALT tag."
+      "commissioned": "{name} is set up. Its password is **{password}**\n\nWrite it down now. You need it to set the tag up again, and nothing can read it back from the tag. Home Assistant keeps a copy until you delete this device.\n\nTo add its card, open a dashboard, choose Edit, then Add card. Pick any of the tag's sensors, then scroll the suggestions down to DEWALT tag under Community. Or choose By card and search for DEWALT tag. If this browser tab showed a dashboard before setup, refresh the page first.",
+      "commissioned_card": "{name} is set up. Its password is **{password}**\n\nWrite it down now. You need it to set the tag up again, and nothing can read it back from the tag. Home Assistant keeps a copy until you delete this device.\n\nIts card is at the end of the {dashboard} dashboard. If this browser tab showed a dashboard before setup, refresh the page once.",
+      "commissioned_card_failed": "{name} is set up. Its password is **{password}**\n\nWrite it down now. You need it to set the tag up again, and nothing can read it back from the tag. Home Assistant keeps a copy until you delete this device.\n\nThe card could not be added to {dashboard}. To add its card, open a dashboard, choose Edit, then Add card. Pick any of the tag's sensors, then scroll the suggestions down to DEWALT tag under Community. Or choose By card and search for DEWALT tag. If this browser tab showed a dashboard before setup, refresh the page first.",
+      "ready": "{name} is added. Find it is ready.\n\nTo add its card, open a dashboard, choose Edit, then Add card. Pick any of the tag's sensors, then scroll the suggestions down to DEWALT tag under Community. Or choose By card and search for DEWALT tag. If this browser tab showed a dashboard before setup, refresh the page first.",
+      "ready_card": "{name} is added. Find it is ready.\n\nIts card is at the end of the {dashboard} dashboard. If this browser tab showed a dashboard before setup, refresh the page once.",
+      "ready_card_failed": "{name} is added. Find it is ready.\n\nThe card could not be added to {dashboard}. To add its card, open a dashboard, choose Edit, then Add card. Pick any of the tag's sensors, then scroll the suggestions down to DEWALT tag under Community. Or choose By card and search for DEWALT tag. If this browser tab showed a dashboard before setup, refresh the page first.",
+      "ready_passive": "{name} is added.\n\nTo add its card, open a dashboard, choose Edit, then Add card. Pick any of the tag's sensors, then scroll the suggestions down to DEWALT tag under Community. Or choose By card and search for DEWALT tag. If this browser tab showed a dashboard before setup, refresh the page first.",
+      "ready_passive_card": "{name} is added.\n\nIts card is at the end of the {dashboard} dashboard. If this browser tab showed a dashboard before setup, refresh the page once.",
+      "ready_passive_card_failed": "{name} is added.\n\nThe card could not be added to {dashboard}. To add its card, open a dashboard, choose Edit, then Add card. Pick any of the tag's sensors, then scroll the suggestions down to DEWALT tag under Community. Or choose By card and search for DEWALT tag. If this browser tab showed a dashboard before setup, refresh the page first."
     },
     "progress": {
       "searching": "Listening for tags. To wake one, hold its button for 3 seconds until the blue light blinks.",
@@ -197,6 +213,13 @@
     },
     "not_commissioned": {
       "message": "The tag says it is not set up, so nothing was sent. Delete this device, then add the tag again and choose Set it up now."
+    }
+  },
+  "selector": {
+    "add_card": {
+      "options": {
+        "not_now": "Not now"
+      }
     }
   }
 }

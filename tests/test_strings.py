@@ -116,3 +116,19 @@ class TestManifest(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class TestCardStrings(unittest.TestCase):
+    def test_every_done_screen_has_card_variants(self) -> None:
+        strings = _load(PKG / "strings.json")
+        done = strings["config"]["create_entry"]
+        for base in ("commissioned", "ready", "ready_passive"):
+            self.assertIn("Community", done[base])
+            self.assertIn("By card", done[base])
+            self.assertIn("{dashboard}", done[f"{base}_card"])
+            self.assertIn("{dashboard}", done[f"{base}_card_failed"])
+        self.assertIn("{password}", done["commissioned_card"])
+        self.assertIn("{password}", done["commissioned_card_failed"])
+        self.assertEqual(strings["selector"]["add_card"]["options"]["not_now"], "Not now")
+        step = strings["config"]["step"]["add_card"]
+        self.assertTrue(step["data_description"]["dashboard"])

@@ -53,7 +53,8 @@ Home Assistant before 2026.11, with HACS, can't install this release. It needs 2
    - **A new tag:** **Set it up now (recommended)** or **Just show its sensors**.
    - **A tag that was set up before** (for example in the DEWALT app): **Enter its password** or **Just show its sensors**.
    - **Models without a verified setup** get one confirm screen and their sensors.
-3. On the last screen, name the device and pick its area. If the tag was heard by a Bluetooth proxy that already has an area, Home Assistant suggests that area.
+3. Home Assistant asks once whether to put the tag's card on a dashboard. Pick one, or **Not now**. When you set the tag up now, this comes before the button hold, so nothing waits between writing the password and saving it. Only dashboards you have edited yourself are offered, so a dashboard Home Assistant builds for you is never replaced. The card goes at the end, and the done screen says where.
+4. On the last screen, name the device and pick its area. If the tag was heard by a Bluetooth proxy that already has an area, Home Assistant suggests that area.
 
 **The password.** Every set-up tag has a password of 8 letters and numbers. Home Assistant needs it only for **Find it**, which blinks the tag's light. Without it you still get every sensor. Change or remove it later under the device's **Configure**, or with **Reconfigure** on the integration entry. If the tag ever refuses the saved password, Home Assistant asks for the right one under **Settings > Devices & services**.
 
@@ -61,7 +62,7 @@ Home Assistant before 2026.11, with HACS, can't install this release. It needs 2
 
 No DEWALT app or account is needed.
 
-1. Choose **Set it up now**, read the one-line instruction, and press **Submit**.
+1. Choose **Set it up now**, answer the card question, read the one-line instruction, and press **Submit**.
 2. A countdown appears. Hold the tag's button for 5 seconds, then let go. Do not hold it for 10 seconds or more: that turns the tag off.
 3. As soon as Home Assistant sees the hold, the screen changes to **Setting up the tag**. That takes up to 20 seconds.
 4. **The password is shown once,** on the last screen, after the device already exists, so closing the dialog cannot lose it. Write it down. Home Assistant keeps a copy until you delete the device, but nothing can read it back from the tag.
@@ -78,7 +79,11 @@ The connection through a proxy took 6 to 22 seconds. If the setup says it could 
 
 ## Dashboard card
 
-The integration brings its own card, **DEWALT tag**. Nothing to download and no resource to add: it loads with Home Assistant. Open a dashboard, choose **Edit > Add card**, and pick **DEWALT tag**, or pick any of a tag's sensors and take the suggested card. The only setting you need is the tag.
+The integration brings its own card, **DEWALT tag**. Nothing to download. When a tag is set up, the integration adds the card to **Settings > Dashboards > Resources** by itself (one entry, updated on each version, removed with the last tag). If your resources are set in YAML, it loads the card another way instead.
+
+If you chose a dashboard during setup, the card is already at the end of it. To add it yourself, open a dashboard and choose **Edit**, then **Add card**. It opens on **By entity**: pick any of the tag's sensors, then scroll the cards on the right past **Suggestions** to **DEWALT tag** under **Community**, and choose it. Or choose **By card** and search for **DEWALT tag**. The only setting you need is the tag.
+
+**When to refresh.** A browser tab reads the card list once, the first time it shows a dashboard. If the tab showed a dashboard (or was opened at the main address, which starts on one) before the tag was set up, refresh it once. A tab that stayed in Settings until setup finished needs no refresh. With resources set in YAML, every tab that was open during setup needs one refresh.
 
 It shows when and where the tag was last heard ("Seen 2 min ago, near Garage proxy"), its battery health, a **Button held** chip while the button is down, and a **Find it** button when a password is saved. An out-of-range tag turns grey with the time it was last heard. In YAML:
 
@@ -92,7 +97,7 @@ show_temperature: false
 
 Give each Bluetooth proxy and adapter a room under Settings, Devices and services, so the card can say which room the tag is in.
 
-Limits: Home Assistant cannot place a card on a dashboard for you, the automatic suggestion needs Home Assistant 2026.6 or later, and Google Cast dashboards do not load integration cards.
+Limits: the card is added for you only to a dashboard you have edited yourself, the automatic suggestion needs Home Assistant 2026.6 or later, and Google Cast gets the card only through dashboard resources (the default; not tried here).
 
 ## Entities
 
