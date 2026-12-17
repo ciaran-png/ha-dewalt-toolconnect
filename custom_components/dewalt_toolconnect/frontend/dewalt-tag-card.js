@@ -64,10 +64,12 @@ function esc(text) {
   return String(text).replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
 }
 
+// Shared look with the ONE-KEY tag card: same skeleton, spacing, type and
+// chips. Only the accent and the data differ.
 const STYLE = `
 :host { display: block; }
 ha-card {
-  container-type: inline-size;
+  container-type: inline-size; box-sizing: border-box; height: 100%;
   padding: var(--ha-space-4, 16px);
   display: flex; flex-direction: column; gap: var(--ha-space-3, 12px);
   font-family: var(--ha-font-family-body, inherit);
@@ -77,64 +79,105 @@ ha-card {
 .icon {
   flex: none; width: 40px; height: 40px; border-radius: 50%;
   display: grid; place-items: center;
-  color: var(--dw-accent);
-  background: color-mix(in srgb, var(--dw-accent) 16%, transparent);
+  color: var(--tag-accent);
+  background: color-mix(in srgb, var(--tag-accent) 16%, transparent);
   transition: color var(--ha-animation-duration-normal, 250ms), background var(--ha-animation-duration-normal, 250ms);
 }
-.away .icon { --dw-accent: var(--disabled-text-color, #9e9e9e); }
-.titles { min-width: 0; flex: 1; }
+.away .icon { --tag-accent: var(--disabled-text-color, #9e9e9e); }
+.titles { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; }
 .name {
   font-size: var(--ha-font-size-l, 16px); font-weight: var(--ha-font-weight-medium, 500); line-height: 1.3;
-  display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden;
+  white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
 }
 .status {
   font-size: var(--ha-font-size-s, 12px); color: var(--secondary-text-color); line-height: 1.4;
   display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden;
 }
+.status .room { color: var(--primary-text-color); font-weight: var(--ha-font-weight-medium, 500); }
+.compact .status { -webkit-line-clamp: 1; }
+.foot { display: flex; align-items: center; gap: var(--ha-space-2, 8px); min-width: 0; padding-left: 52px; }
+.head > .chip { flex: none; }
+.chips { flex: 1; min-width: 0; display: flex; flex-wrap: wrap; gap: 6px; }
 .chip {
-  flex: none; display: inline-flex; align-items: center; gap: 4px;
-  font-size: var(--ha-font-size-s, 12px); font-weight: var(--ha-font-weight-medium, 500);
-  padding: 4px 10px; border-radius: 999px; line-height: 1.4;
-  border: 1px solid var(--divider-color, rgba(127,127,127,.3));
-  color: var(--secondary-text-color); background: none; cursor: pointer;
-  font-family: inherit; font-variant-numeric: tabular-nums;
+  display: inline-flex; align-items: center; gap: 4px; height: 28px; box-sizing: border-box;
+  padding: 0 10px 0 8px; border-radius: 14px; border: 0; cursor: pointer; white-space: nowrap;
+  font-family: inherit; font-size: var(--ha-font-size-s, 12px); font-weight: var(--ha-font-weight-medium, 500);
+  font-variant-numeric: tabular-nums;
+  color: var(--primary-text-color);
+  background: color-mix(in srgb, var(--primary-text-color) 6%, transparent);
 }
-.chip ha-icon { --mdc-icon-size: 16px; }
-.chip.low { color: var(--warning-color, #ffa600); border-color: color-mix(in srgb, var(--warning-color, #ffa600) 40%, transparent); }
-.chip.critical { color: var(--error-color, #db4437); border-color: color-mix(in srgb, var(--error-color, #db4437) 40%, transparent); }
-.row { display: flex; align-items: center; gap: var(--ha-space-2, 8px); flex-wrap: wrap; justify-content: space-between; }
-.facts { display: flex; gap: var(--ha-space-2, 8px); flex-wrap: wrap; min-width: 0; }
-.held { color: var(--dw-accent); border-color: color-mix(in srgb, var(--dw-accent) 50%, transparent); background: color-mix(in srgb, var(--dw-accent) 12%, transparent); }
+.chip ha-icon { --mdc-icon-size: 16px; color: var(--secondary-text-color); }
+.chip.warn { background: color-mix(in srgb, var(--warning-color, #ffa600) 18%, transparent); }
+.chip.warn ha-icon { color: var(--warning-color, #ffa600); }
+.chip.bad { color: var(--error-color, #db4437); background: color-mix(in srgb, var(--error-color, #db4437) 14%, transparent); }
+.chip.bad ha-icon { color: inherit; }
+.chip.live { background: color-mix(in srgb, var(--tag-accent) 16%, transparent); }
+.chip.live ha-icon { color: var(--tag-accent); }
 .find {
-  display: inline-flex; align-items: center; gap: 6px; min-height: 44px; padding: 0 16px; margin-left: auto;
-  border-radius: 22px; border: none; cursor: pointer; font-family: inherit;
+  flex: none; display: inline-flex; align-items: center; justify-content: center; gap: 6px;
+  height: 44px; width: 44px; box-sizing: border-box; padding: 0;
+  border-radius: 22px; border: 0; cursor: pointer; font-family: inherit;
   font-size: var(--ha-font-size-m, 14px); font-weight: var(--ha-font-weight-medium, 500);
-  color: var(--dw-accent); background: color-mix(in srgb, var(--dw-accent) 16%, transparent);
+  color: var(--tag-accent); background: color-mix(in srgb, var(--tag-accent) 16%, transparent);
+  transition: background var(--ha-animation-duration-fast, 150ms);
 }
-.find[disabled] { opacity: .6; cursor: default; }
+.find .label { display: none; }
+.find:hover:not([disabled]) { background: color-mix(in srgb, var(--tag-accent) 24%, transparent); }
+.find[disabled] { cursor: default; opacity: .55; }
 .find ha-icon { --mdc-icon-size: 20px; }
-button:focus-visible, .setup:focus-visible { outline: 2px solid var(--primary-color); outline-offset: 2px; }
-.note { font-size: var(--ha-font-size-s, 12px); color: var(--secondary-text-color); min-height: 1em; }
-.note.error { color: var(--error-color, #db4437); }
 .setup {
-  display: flex; align-items: center; gap: 8px; text-decoration: none; cursor: pointer;
-  font-size: var(--ha-font-size-s, 12px); color: var(--primary-color); background: none; border: none; padding: 8px 0; font-family: inherit; min-height: 44px; text-align: left;
+  flex: none; display: inline-flex; align-items: center; gap: 6px; min-height: 44px; padding: 0 4px;
+  border: 0; background: none; cursor: pointer; font-family: inherit; text-align: left;
+  font-size: var(--ha-font-size-s, 12px); font-weight: var(--ha-font-weight-medium, 500); color: var(--primary-color);
 }
-.stale .facts, .stale .chip { opacity: .6; }
-.empty { color: var(--secondary-text-color); font-size: var(--ha-font-size-m, 14px); }
+.setup ha-icon { --mdc-icon-size: 18px; }
+button:focus-visible { outline: 2px solid var(--primary-color); outline-offset: 2px; }
+.note {
+  display: flex; align-items: flex-start; gap: 8px;
+  font-size: var(--ha-font-size-s, 12px); line-height: 1.45; color: var(--secondary-text-color);
+  padding: 8px 12px; border-radius: 8px;
+  background: color-mix(in srgb, var(--primary-text-color) 5%, transparent);
+}
+.note ha-icon { --mdc-icon-size: 16px; flex: none; margin-top: 1px; }
+.note.error { color: var(--primary-text-color); background: color-mix(in srgb, var(--error-color, #db4437) 12%, transparent); }
+.note.error ha-icon { color: var(--error-color, #db4437); }
+.stale .chips, .stale .status { opacity: .6; }
+.empty { font-size: var(--ha-font-size-m, 14px); color: var(--secondary-text-color); }
 @media (prefers-reduced-motion: no-preference) {
-  .held ha-icon { animation: dw-pulse 1s ease-in-out infinite; }
+  .chip.live ha-icon { animation: tag-pulse 1.2s ease-in-out infinite; }
 }
-@keyframes dw-pulse { 50% { opacity: .35; } }
-@container (max-width: 240px) {
+@keyframes tag-pulse { 50% { opacity: .35; } }
+@container (min-width: 420px) {
+  .head .find { width: auto; padding: 0 16px 0 12px; }
+  .head .find .label { display: inline; }
+}
+}
+@container (max-width: 260px) {
   .icon { display: none; }
-  .head { gap: var(--ha-space-2, 8px); }
-}
-@container (max-width: 320px) {
-  .find .label { display: none; }
-  .find { padding: 0; width: 44px; justify-content: center; }
+  .foot { padding-left: 0; }
 }
 `;
+
+// "near hci0" or a MAC means nothing to people: a local adapter is Home Assistant itself.
+function receiverLabel(raw) {
+  const text = String(raw || "").replace(/\s*\((?:[0-9A-F]{2}[:-]){5}[0-9A-F]{2}\)\s*$/i, "").trim();
+  if (!text || /^hci\d+$/i.test(text) || /^(?:[0-9A-F]{2}[:-]){5}[0-9A-F]{2}$/i.test(text) || /^(core ?bluetooth|bluetooth (adapter|scanner))$/i.test(text)) {
+    return "Home Assistant";
+  }
+  return text;
+}
+
+// One status line, same words on both tag cards. Returns escaped HTML.
+function whereHtml({ away, room, receiver, heard, since }) {
+  const r = room ? `<span class="room">${esc(room)}</span>` : "";
+  if (away) {
+    if (room) return since ? `Last heard in ${r}, ${esc(since)}` : `Last heard in ${r}`;
+    return since ? `Out of range since ${esc(since)}` : "Out of range";
+  }
+  if (room) return `${r}, heard ${esc(heard)}`;
+  const h = `Heard ${esc(heard)}`;
+  return receiver ? `${h}, near ${esc(receiverLabel(receiver))}` : h;
+}
 
 class DewaltTagCard extends HTMLElement {
   static getConfigForm() {
@@ -143,9 +186,13 @@ class DewaltTagCard extends HTMLElement {
         { name: "device", required: true, selector: { device: { filter: { integration: DOMAIN } } } },
         { name: "name", selector: { text: {} } },
         { name: "show_temperature", selector: { boolean: {} } },
+        {
+          name: "layout",
+          selector: { select: { mode: "dropdown", options: [{ value: "full", label: "Full" }, { value: "compact", label: "Compact" }] } },
+        },
       ],
       computeLabel: (s) =>
-        ({ device: "Tag", name: "Name", show_temperature: "Show temperature" })[s.name],
+        ({ device: "Tag", name: "Name", show_temperature: "Show temperature", layout: "Layout" })[s.name],
       computeHelper: (s) =>
         s.name === "name" ? "Leave empty to use the tag's name." : undefined,
       assertConfig: (config) => {
@@ -160,7 +207,7 @@ class DewaltTagCard extends HTMLElement {
 
   setConfig(config) {
     if (!config || !config.device) throw new Error("Pick a tag in the card settings.");
-    this._config = { show_temperature: false, ...config };
+    this._config = { show_temperature: false, layout: "full", ...config };
     this._note = "";
     this._render();
   }
@@ -171,15 +218,46 @@ class DewaltTagCard extends HTMLElement {
   }
 
   getCardSize() {
-    return 2;
+    return this._config && this._config.layout === "compact" ? 1 : 2;
   }
 
   getGridOptions() {
-    return { columns: 6, rows: 2, min_columns: 4, min_rows: 2 };
+    return { columns: 6, min_columns: 4 };
   }
 
   _state(id) {
     return id && this._hass ? this._hass.states[id] : undefined;
+  }
+
+  // Room the tag was last heard in, read once from history while away.
+  _lastRoom(entityId, state) {
+    if (!entityId || !state || !state.last_changed) return undefined;
+    this._rooms = this._rooms || {};
+    const key = `${entityId}|${state.last_changed}`;
+    if (key in this._rooms) return this._rooms[key];
+    this._rooms[key] = undefined;
+    const end = new Date(state.last_changed);
+    this._hass
+      .callWS({
+        type: "history/history_during_period",
+        start_time: new Date(end.getTime() - 1000).toISOString(),
+        end_time: end.toISOString(),
+        entity_ids: [entityId],
+        include_start_time_state: true,
+        significant_changes_only: false,
+        minimal_response: false,
+        no_attributes: false,
+      })
+      .then((res) => {
+        const rows = (res && res[entityId]) || [];
+        const before = rows.find((r) => r.s !== "unavailable" && r.s !== "unknown" && r.a && r.a.room);
+        if (before) {
+          this._rooms[key] = String(before.a.room);
+          this._render();
+        }
+      })
+      .catch(() => {});
+    return undefined;
   }
 
   _moreInfo(entityId) {
@@ -223,6 +301,7 @@ class DewaltTagCard extends HTMLElement {
     const ents = deviceEntities(hass, this._config.device);
     const device = (hass.devices || {})[this._config.device];
     const name = this._config.name || (device && (device.name_by_user || device.name)) || "DEWALT tag";
+    const compact = this._config.layout === "compact";
     const now = Date.now();
 
     const seenState = this._state(ents.last_seen);
@@ -237,55 +316,71 @@ class DewaltTagCard extends HTMLElement {
     let mode = "live";
     let status;
     const seen = live(seenState) ? new Date(seenState.state) : null;
+    const room = nearState && nearState.attributes ? nearState.attributes.room : undefined;
     if (!Object.keys(ents).length) {
       mode = "empty";
     } else if (!live(seenState) && !live(nearState)) {
       mode = "away";
       const last = seenState && seenState.last_changed ? new Date(seenState.last_changed) : null;
-      status = last ? `Out of range since ${clock(last, hass)}` : "Not heard yet. Hold its button for 3 seconds to wake it.";
-    } else if (seen && (now - seen) / 1000 > STALE_SECONDS) {
-      mode = "stale";
-      status = `Seen ${ago(seen, now)}`;
+      if (!last) {
+        status = "Not heard yet. Hold its button for 3 seconds to wake it.";
+      } else {
+        // An unavailable sensor carries no attributes, so ask the history
+        // once for the room it was last heard in.
+        const lastRoom = this._lastRoom(ents.nearest_scanner, nearState);
+        status = whereHtml({ away: true, room: lastRoom, since: clock(last, hass) });
+      }
     } else {
-      status = seen ? `Seen ${ago(seen, now)}` : "Seen just now";
+      if (seen && (now - seen) / 1000 > STALE_SECONDS) mode = "stale";
+      status = whereHtml({
+        room,
+        receiver: live(nearState) ? nearState.state : null,
+        heard: seen ? ago(seen, now) : "just now",
+      });
     }
-    if (mode !== "away" && mode !== "empty" && live(nearState)) status += `, near ${String(nearState.state).replace(/\s*\([0-9A-F:]{11,17}\)\s*$/i, "")}`;
+    const statusText = status.replace(/<[^>]*>/g, "");
 
     let body;
     if (mode === "empty") {
       body = `<div class="empty">This tag has no sensors yet. Keep it near a Bluetooth proxy for a minute.</div>`;
     } else {
       const health = live(healthState) ? healthState.state : null;
-      const healthChip = health
-        ? `<button class="chip ${health === "low" || health === "critical" ? health : ""}" data-more="${esc(ents.cell_health)}" aria-label="${esc(HEALTH_WORDS[health] || "Battery")}"><ha-icon icon="${health === "critical" ? "mdi:battery-alert-variant-outline" : health === "low" ? "mdi:battery-low" : "mdi:battery-high"}"></ha-icon>${esc(HEALTH_WORDS[health] || health)}</button>`
-        : "";
-      const held = heldState && heldState.state === "on";
-      const facts = healthChip ? [healthChip] : [];
-      if (held) facts.push(`<button class="chip held" data-more="${esc(ents.button_held)}"><ha-icon icon="mdi:gesture-tap-button"></ha-icon>Button held</button>`);
+      const healthCls = health === "critical" ? "bad" : health === "low" ? "warn" : "";
+      const healthIcon = health === "critical" ? "mdi:battery-alert-variant-outline" : health === "low" ? "mdi:battery-low" : health === "good" ? "mdi:battery-70" : "mdi:battery-high";
+      const chips = [];
+      const healthChip = !health ? "" : (`<button class="chip ${healthCls}" data-more="${esc(ents.cell_health)}" aria-label="${esc(HEALTH_WORDS[health] || "Battery")}"><ha-icon icon="${healthIcon}"></ha-icon>${esc(health.charAt(0).toUpperCase() + health.slice(1))}</button>`);
+      if (heldState && heldState.state === "on") chips.push(`<button class="chip live" data-more="${esc(ents.button_held)}"><ha-icon icon="mdi:gesture-tap-button"></ha-icon>Button held</button>`);
       if (this._config.show_temperature && live(tempState)) {
         const unit = tempState.attributes.unit_of_measurement || "";
-        facts.push(`<button class="chip" data-more="${esc(ents.temperature)}" aria-label="Temperature ${esc(tempState.state)} ${esc(unit)}"><ha-icon icon="mdi:thermometer"></ha-icon>${esc(tempState.state)} ${esc(unit)}</button>`);
+        chips.push(`<button class="chip" data-more="${esc(ents.temperature)}" aria-label="Temperature ${esc(tempState.state)} ${esc(unit)}"><ha-icon icon="mdi:thermometer"></ha-icon>${esc(tempState.state)} ${esc(unit)}</button>`);
       }
       let action = "";
       if (identify) {
         const off = this._busy || mode === "away" || identify.state === "unavailable";
         action = `<button class="find" data-find="${esc(ents.identify)}" ${off ? "disabled" : ""} aria-label="Find it: blink the tag's light"><ha-icon icon="${this._busy ? "mdi:loading" : "mdi:map-marker-radius"}"></ha-icon><span class="label">Find it</span></button>`;
       } else if (commissioned) {
-        facts.push(`<button class="setup" data-setup="1"><ha-icon icon="mdi:key-outline"></ha-icon>Add the password to use Find it</button>`);
+        action = `<button class="setup" data-setup="1"><ha-icon icon="mdi:key-outline"></ha-icon>Add the password to use Find it</button>`;
       }
+      // Header: battery chip and Find it, like the strap card. The second
+      // row only appears when it has something to say.
+      const setup = identify ? "" : action;
+      const foot = !compact && (chips.length || setup)
+        ? `<div class="foot"><div class="chips">${chips.join("")}${setup}</div></div>`
+        : "";
+      const headAction = `${compact ? "" : healthChip}${identify ? action : ""}`;
       body = `
         <div class="head">
-          <div class="icon" aria-hidden="true"><ha-icon icon="mdi:tag-outline"></ha-icon></div>
+          <div class="icon" aria-hidden="true"><ha-icon icon="${mode === "away" ? "mdi:tag-off-outline" : "mdi:tag-outline"}"></ha-icon></div>
           <div class="titles">
-            <div class="name">${esc(name)}</div>
-            <div class="status" role="status" aria-label="${esc(name)}: ${esc(status)}">${esc(status)}</div>
+            <div class="name" title="${esc(name)}">${esc(name)}</div>
+            <div class="status" role="status" aria-label="${esc(name)}: ${esc(statusText)}">${status}</div>
           </div>
-          ${action}
+          ${headAction}
         </div>
-        ${facts.length ? `<div class="row"><div class="facts">${facts.join("")}</div></div>` : ""}
-        ${this._note ? `<div class="note ${this._error ? "error" : ""}" aria-live="polite">${esc(this._note)}</div>` : ""}`;
+        ${foot}
+        ${this._note ? `<div class="note ${this._error ? "error" : ""}" aria-live="polite"><ha-icon icon="${this._error ? "mdi:alert-circle-outline" : "mdi:information-outline"}"></ha-icon><span>${esc(this._note)}</span></div>` : ""}`;
     }
-    const html = `<style>${STYLE}</style><ha-card class="${mode}" style="--dw-accent: var(--warning-color, #ffa600)">${body}</ha-card>`;
+    const html = `<style>${STYLE}</style><ha-card class="${mode}${compact ? " compact" : ""}" style="--tag-accent: var(--warning-color, #ffa600)">${body}</ha-card>`;
     // Home Assistant sends hass on every state change in the house. Only
     // rebuild when this card's content changed, so focus and taps survive.
     if (html === this._html) return;
