@@ -43,3 +43,18 @@ class TestSuggestedArea(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class TestLastSeenRestore(unittest.TestCase):
+    def test_restored_text_becomes_a_time(self) -> None:
+        import datetime
+
+        from custom_components.dewalt_toolconnect import sensor
+
+        entity = sensor.DewaltToolConnectSensorEntity.__new__(sensor.DewaltToolConnectSensorEntity)
+        entity.entity_description = sensor.SENSOR_DESCRIPTIONS["last_seen"]
+        entity.entity_key = "k"
+        entity.processor = types.SimpleNamespace(entity_data={"k": "2026-01-01T10:00:00+00:00"})
+        self.assertEqual(
+            entity.native_value, datetime.datetime(2026, 1, 1, 10, tzinfo=datetime.UTC)
+        )

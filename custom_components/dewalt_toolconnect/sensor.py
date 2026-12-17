@@ -23,6 +23,7 @@ from homeassistant.const import (
 )
 from homeassistant.core import HomeAssistant
 from homeassistant.helpers.entity_platform import AddConfigEntryEntitiesCallback
+from homeassistant.util import dt as dt_util
 
 from .const import (
     CELL_HEALTH_OPTIONS,
@@ -129,4 +130,8 @@ class DewaltToolConnectSensorEntity(
     @property
     def native_value(self) -> int | str | datetime | None:
         """Return the native value."""
-        return self.processor.entity_data.get(self.entity_key)
+        value = self.processor.entity_data.get(self.entity_key)
+        if isinstance(value, str) and self.entity_description.key == KEY_LAST_SEEN:
+            # A timestamp restored from storage after a restart comes back as text.
+            return dt_util.parse_datetime(value)
+        return value

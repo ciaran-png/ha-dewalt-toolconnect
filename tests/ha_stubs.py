@@ -538,6 +538,7 @@ def install() -> None:
     _module(
         "homeassistant.util.dt",
         utcnow=lambda: datetime.datetime.now(datetime.UTC),
+        parse_datetime=datetime.datetime.fromisoformat,
     )
     _module("homeassistant.helpers.entity_platform", AddConfigEntryEntitiesCallback=Callable)
     _module("homeassistant.helpers.event", async_track_time_interval=async_track_time_interval)
