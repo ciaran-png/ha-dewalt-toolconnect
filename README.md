@@ -88,6 +88,10 @@ device: <device id>   # the visual editor fills this in
 show_temperature: false
 ```
 
+"Configuration error" where the card should be means the page was open before the install; refresh it, or in the phone app close the app fully and open it again.
+
+Give each Bluetooth proxy and adapter a room under Settings, Devices and services, so the card can say which room the tag is in.
+
 Limits: Home Assistant cannot place a card on a dashboard for you, the automatic suggestion needs Home Assistant 2026.6 or later, and Google Cast dashboards do not load integration cards.
 
 ## Entities
