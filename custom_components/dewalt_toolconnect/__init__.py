@@ -12,7 +12,6 @@ from homeassistant.helpers import area_registry as ar
 from homeassistant.helpers import device_registry as dr
 from homeassistant.helpers import config_validation as cv
 from homeassistant.helpers.event import async_track_time_interval
-from homeassistant.helpers.typing import ConfigType
 
 from .const import CACHE_REFRESH_SECONDS, CONF_ADDRESS, DOMAIN
 from .coordinator import (
@@ -28,23 +27,27 @@ _LOGGER = logging.getLogger(__name__)
 CONFIG_SCHEMA = cv.config_entry_only_config_schema(DOMAIN)
 
 
-async def async_setup(hass: HomeAssistant, config: ConfigType) -> bool:
-    """Load the dashboard card once, before any tag is set up."""
-    # Imported here so the tests that stub Home Assistant need no frontend.
-    from .frontend import async_register_card  # noqa: PLC0415
+# No async_setup on purpose. Home Assistant also runs it when a discovered tag
+# is ignored, and never calls async_remove_entry for an ignored tag, so the
+# card is registered from async_setup_entry only.
 
-    await async_register_card(hass)
-    return True
+
+async def _async_register_card(hass: HomeAssistant) -> None:
+    """Serve the card. A failure here never stops the tags from working."""
+    try:
+        from .frontend import async_register_card  # noqa: PLC0415
+
+        await async_register_card(hass)
+    except Exception:  # noqa: BLE001
+        _LOGGER.warning("Could not load the DEWALT tag card", exc_info=True)
 
 
 async def async_setup_entry(hass: HomeAssistant, entry: DewaltConfigEntry) -> None:
     """Set up a DEWALT Tool Connect tag from a config entry."""
-    if getattr(hass, "data", {}).get(f"{DOMAIN}_card_registered") == "resource":
-        # Puts the card resource back if the last tag was removed and a new
-        # one added in this run.
-        from .frontend import async_register_card  # noqa: PLC0415
-
-        await async_register_card(hass)
+    # Serves the card and adds its resource once a tag exists. Safe to repeat
+    # per tag; also puts the resource back if the last tag was removed and a
+    # new one added in this run.
+    await _async_register_card(hass)
     address: str = entry.data[CONF_ADDRESS]
     coordinator = DewaltToolConnectCoordinator(
         hass,

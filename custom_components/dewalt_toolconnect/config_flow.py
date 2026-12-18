@@ -104,16 +104,6 @@ def setup_menu_options(adv: ToolConnectAdvertisement) -> list[str]:
     return [MENU_COMMISSION, MENU_PASSIVE_ONLY]
 
 
-async def _async_load_card(hass: Any) -> None:
-    """Make sure dashboards load the card. Never stops the setup dialog."""
-    try:
-        from .frontend import async_register_card  # noqa: PLC0415
-
-        await async_register_card(hass)
-    except Exception:  # noqa: BLE001
-        _LOGGER.debug("Could not load the card", exc_info=True)
-
-
 class DewaltToolConnectConfigFlow(ConfigFlow, domain=DOMAIN):
     """Handle a config flow for DEWALT Tool Connect."""
 
@@ -170,8 +160,6 @@ class DewaltToolConnectConfigFlow(ConfigFlow, domain=DOMAIN):
         self, discovery_info: BluetoothServiceInfoBleak
     ) -> ConfigFlowResult:
         """Handle a tag found by Bluetooth discovery."""
-        # A tag found at boot starts here before any entry exists: load the card now.
-        await _async_load_card(self.hass)
         adv = decode_manufacturer_data(discovery_info.manufacturer_data)
         if adv is None:
             return self.async_abort(reason="not_supported")
@@ -205,8 +193,6 @@ class DewaltToolConnectConfigFlow(ConfigFlow, domain=DOMAIN):
         self, user_input: dict[str, Any] | None = None
     ) -> ConfigFlowResult:
         """Pick a tag. Skip the list when only one tag is heard."""
-        if user_input is None:
-            await _async_load_card(self.hass)
         if user_input is not None:
             return await self._async_pick(user_input[CONF_ADDRESS])
 

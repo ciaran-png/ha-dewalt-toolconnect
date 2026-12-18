@@ -6,6 +6,10 @@ page first opens a dashboard, so a page that was open during setup still gets
 it. In YAML resource mode it falls back to the extra module hook (see
 card_setup.py). The URL carries the version and a short file hash so browsers
 drop old copies after an update.
+
+Only a tag that is set up registers the card, so a tag that was only
+discovered, ignored or left half way through setup writes nothing to the
+dashboard resources. Removing the last tag removes the card's entry.
 """
 
 from __future__ import annotations
@@ -43,9 +47,11 @@ def _card_version(folder: Path) -> str:
 async def async_register_card(hass: HomeAssistant) -> None:
     """Serve the card and make sure dashboards load it.
 
-    Safe to call often: from async_setup, from the first step of every setup
-    dialog and from each entry. Storage resource mode gets one resource entry;
-    YAML resource mode, or any failure, falls back to the extra module hook.
+    Safe to call often: from each entry's setup, so nothing is written to the
+    dashboard resources until a tag has been added. Discovery, the setup
+    dialog and Ignore never call it. Storage resource mode gets one resource
+    entry; YAML resource mode, or any failure, falls back to the extra module
+    hook.
     """
     lock: asyncio.Lock = hass.data.setdefault(_LOCK, asyncio.Lock())
     async with lock:
@@ -81,9 +87,14 @@ async def async_register_card(hass: HomeAssistant) -> None:
 
 
 async def async_unregister_card(hass: HomeAssistant, removed_entry_id: str) -> None:
-    """Remove the card resource when the last tag is removed."""
+    """Remove the card resource when the last tag is removed.
+
+    An ignored tag does not count: it never registered the card.
+    """
     others = [
-        e for e in hass.config_entries.async_entries(DOMAIN) if e.entry_id != removed_entry_id
+        e
+        for e in hass.config_entries.async_entries(DOMAIN, include_ignore=False)
+        if e.entry_id != removed_entry_id
     ]
     if not others and hass.data.get(_REGISTERED) != "extra":
         await async_remove_resource(hass, CARD_URL)

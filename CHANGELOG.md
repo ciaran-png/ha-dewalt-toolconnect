@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.3.3, 2026-12-17
+
+Changed after review in the HACS store submission.
+
+- The card is added to the dashboard resources only when you add a tag. Before, a tag shown in Discovered, the Add integration dialog opening, or pressing Ignore on a discovered tag already added it, so an ignored or unfinished setup left a resource behind that nothing removed. Removing the last tag still removes it.
+- A tag you ignored no longer keeps the card resource after the last real tag is removed.
+- If an earlier version showed a tag in Discovered and you never added it, **Settings > Dashboards > Resources** may hold an entry for `/dewalt_toolconnect/frontend/dewalt-tag-card.js` with no tag set up. It is safe to delete by hand (open the entry, then **Delete**); with no tag there is nothing the integration can run to clean it up.
+
 ## 0.3.2, 2026-12-17
 
 Changed after review in the HACS store submission.

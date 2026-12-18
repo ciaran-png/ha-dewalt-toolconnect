@@ -103,8 +103,10 @@ class ConfigEntry(Generic[_T]):
         options: dict[str, Any] | None = None,
         entry_id: str = "entry1",
         domain: str = "dewalt_toolconnect",
+        source: str = "user",
     ) -> None:
         self.data = dict(data)
+        self.source = source
         self.unique_id = unique_id
         self.title = title
         self.options = dict(options or {})
@@ -517,6 +519,20 @@ class PassiveBluetoothProcessorEntity(Entity, Generic[_T]):
         self.entity_description = description
 
 
+# --- homeassistant.components.frontend / http --------------------------------
+
+
+def add_extra_js_url(hass: Any, url: str, es5: bool = False) -> None:
+    hass.data.setdefault("frontend_extra_module_url", []).append(url)
+
+
+@dataclasses.dataclass(frozen=True)
+class StaticPathConfig:
+    url_path: str
+    path: str
+    cache_headers: bool = True
+
+
 # --- install -----------------------------------------------------------------
 
 
@@ -546,6 +562,7 @@ def install() -> None:
         ConfigFlow=ConfigFlow,
         ConfigFlowResult=dict,
         OptionsFlow=OptionsFlow,
+        SOURCE_IGNORE="ignore",
         SOURCE_IMPORT="import",
     )
     _module("homeassistant.helpers")
@@ -607,6 +624,8 @@ def install() -> None:
         PassiveBluetoothProcessorCoordinator=PassiveBluetoothProcessorCoordinator,
         PassiveBluetoothProcessorEntity=PassiveBluetoothProcessorEntity,
     )
+    _module("homeassistant.components.frontend", add_extra_js_url=add_extra_js_url)
+    _module("homeassistant.components.http", StaticPathConfig=StaticPathConfig)
     _module(
         "homeassistant.components.sensor",
         SensorDeviceClass=SensorDeviceClass,
@@ -655,8 +674,13 @@ class FakeConfigEntries:
         self.forwarded: list[tuple[Any, list]] = []
         self.reloads: list[str] = []
 
-    def async_entries(self, domain: str | None = None) -> list[ConfigEntry]:
-        return list(self.entries)
+    def async_entries(
+        self,
+        domain: str | None = None,
+        include_ignore: bool = True,
+        include_disabled: bool = True,
+    ) -> list[ConfigEntry]:
+        return [e for e in self.entries if include_ignore or e.source != "ignore"]
 
     def async_update_entry(self, entry: ConfigEntry, *, data: dict[str, Any]) -> bool:
         entry.data = dict(data)
@@ -687,6 +711,16 @@ class FakeHass:
         self.bus = types.SimpleNamespace(async_listen=lambda *_a, **_k: (lambda: None))
         self.device_registry = _FakeRegistry()
         self.area_registry = _FakeRegistry()
+        self.data: dict[str, Any] = {}
+        self.static_paths: list[Any] = []
+
+        async def _register_static_paths(configs: list[Any]) -> None:
+            self.static_paths.extend(configs)
+
+        self.http = types.SimpleNamespace(async_register_static_paths=_register_static_paths)
+
+    async def async_add_executor_job(self, func: Callable[..., _T], *args: Any) -> _T:
+        return func(*args)
 
     def async_create_task(self, coro: Any, *_: Any, **__: Any) -> asyncio.Task:
         return asyncio.get_running_loop().create_task(coro)

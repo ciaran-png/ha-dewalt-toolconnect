@@ -80,11 +80,11 @@ The connection through a proxy took 6 to 22 seconds. If the setup says it could 
 
 ## Dashboard card
 
-The integration brings its own card, **DEWALT tag**. Nothing to download. When a tag is set up, the integration adds the card to **Settings > Dashboards > Resources** by itself (one entry, updated on each version, removed with the last tag and added again as soon as Home Assistant finds a tag). If your resources are set in YAML, it loads the card another way instead.
+The integration brings its own card, **DEWALT tag**. Nothing to download. When you add a tag, the integration adds the card to **Settings > Dashboards > Resources** by itself (one entry, updated on each version, removed with the last tag). A tag that is only shown in Discovered, ignored, or not finished in the setup dialog changes nothing there. If your resources are set in YAML, it loads the card another way instead.
 
 If you chose a dashboard during setup, the card is already on it. To add it yourself, open a dashboard and choose **Edit**, then **Add card**. It opens on **By entity**: pick any of the tag's sensors, then scroll the cards on the right past **Suggestions** to **DEWALT tag** under **Community**, and choose it. Or choose **By card** and search for **DEWALT tag**. The only setting you need is the tag.
 
-**When to refresh.** A browser tab reads the card list once, the first time it shows a dashboard. If the tab showed a dashboard (or was opened at the main address, which starts on one) before the tag was set up, refresh it once. A tab that stayed in Settings until setup finished needs no refresh. With resources set in YAML, a tab opened before Home Assistant first found the tag needs one refresh.
+**When to refresh.** A browser tab reads the card list once, the first time it shows a dashboard. If the tab showed a dashboard (or was opened at the main address, which starts on one) before the tag was set up, refresh it once. A tab that stayed in Settings until setup finished needs no refresh. With resources set in YAML, a tab opened before the first tag was added needs one refresh.
 
 It shows when and where the tag was last heard ("Seen 2 min ago, near Garage proxy"), its battery health, a **Button held** chip while the button is down, and a **Find it** button when a password is saved. An out-of-range tag turns grey with the time it was last heard. In YAML:
 
@@ -94,7 +94,7 @@ device: <device id>   # the visual editor fills this in
 show_temperature: false
 ```
 
-"Configuration error" where the card should be means the page was open before the install; refresh it, or in the phone app close the app fully and open it again.
+"Configuration error" where the card should be means the page was open before the first tag was added; refresh it, or in the phone app close the app fully and open it again.
 
 Give each Bluetooth proxy and adapter a room under Settings, Devices and services, so the card can say which room the tag is in.
 
