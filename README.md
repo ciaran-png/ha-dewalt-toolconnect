@@ -26,22 +26,18 @@ You need Home Assistant 2026.11 or newer, the Bluetooth integration, and at leas
 <!-- ha-marketplace:exclude-start -->
 ## Install
 
-### Marketplace, one click
+### Marketplace
 
-1. Click this button. Home Assistant opens the repository in the Marketplace. Until the catalog lists it, the Marketplace first offers to add it, and the first time it asks you to connect GitHub. Say yes. Choose **Install**, check the version, and choose **Install** again. A first install needs no restart.
+DEWALT Tool Connect is in the catalog, so the Marketplace finds it by name.
 
-   [![Open your Home Assistant instance and open this repository in the Marketplace.](https://my.home-assistant.io/badges/marketplace_repository.svg)](https://my.home-assistant.io/redirect/marketplace_repository/?owner=ciaran-png&repository=ha-dewalt-toolconnect&category=integration)
+1. Go to **Settings > Marketplace**, search for **DEWALT Tool Connect**, and open it. Or click this button, which opens it in the Marketplace:
 
-2. When the install finishes, Home Assistant opens the setup page. To have the tag found instead, hold its button for 3 to 5 seconds until the blue LED blinks. It shows up under **Settings > Devices & services > Discovered**; click **Add** and pick one of the setup options below. You can also start it yourself:
+   [![Open your Home Assistant instance and open this repository in the Marketplace.](https://my.home-assistant.io/badges/marketplace_repository.svg)](https://my.home-assistant.io/redirect/hacs_repository/?owner=ciaran-png&repository=ha-dewalt-toolconnect&category=integration)
+
+2. Choose **Install**, check the version, and choose **Install** again. A first install needs no restart. Installing from the catalog does not need a GitHub connection.
+3. When the install finishes, Home Assistant opens the setup page. To have the tag found instead, hold its button for 3 to 5 seconds until the blue LED blinks. It shows up under **Settings > Devices & services > Discovered**; click **Add** and pick one of the setup options below. You can also start it yourself:
 
    [![Open your Home Assistant instance and start setting up DEWALT Tool Connect.](https://my.home-assistant.io/badges/config_flow_start.svg)](https://my.home-assistant.io/redirect/config_flow_start/?domain=dewalt_toolconnect)
-
-### Marketplace, by hand
-
-1. Go to **Settings > Marketplace**.
-2. In the upper-right corner, choose **Add from link**.
-3. Enter `ciaran-png/ha-dewalt-toolconnect` and choose **Add**. The first time, the Marketplace asks you to connect GitHub.
-4. Open **DEWALT Tool Connect**, choose **Install**, then **Install** again.
 
 Home Assistant before 2026.11, with HACS, can't install this release. It needs 2026.11 or newer, and from 2026.11 the Marketplace replaces HACS.
 
