@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.3.2, 2026-12-17
+
+Changed after review in the HACS store submission.
+
+- Adding the card to a dashboard during setup now only ever appends it. If the dashboard already has this tag's card, nothing is added. Otherwise the card goes at the end of the dashboard's first view that can hold cards, and every card already there is left exactly as it was. Before, a card left behind by a removed tag was pointed at the new one, which changed a card the setup screen had not mentioned. The setup screen now says what happens.
+- The card's style had one closing brace too many, so browsers skipped the rule that hides the chip in the card's header when the card is very narrow. Fixed.
+
 ## 0.3.1, 2026-12-17
 
 - The room lookup no longer uses a Home Assistant call that is being retired, so it stops putting a warning in the log. Nothing else changes.
