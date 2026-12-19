@@ -10,7 +10,7 @@ Built by Ciarán Trevino ([@ciaran-png](https://github.com/ciaran-png)).
 </p>
 
 <!-- ha-marketplace:exclude-start -->
-[![Open your Home Assistant instance and open this repository in the Marketplace.](https://my.home-assistant.io/badges/marketplace_repository.svg)](https://my.home-assistant.io/redirect/marketplace_repository/?owner=ciaran-png&repository=ha-dewalt-toolconnect&category=integration)
+[![Open your Home Assistant instance and open this repository in the Marketplace.](https://my.home-assistant.io/badges/marketplace_repository.svg)](https://my.home-assistant.io/redirect/hacs_repository/?owner=ciaran-png&repository=ha-dewalt-toolconnect&category=integration)
 [![Open your Home Assistant instance and start setting up DEWALT Tool Connect.](https://my.home-assistant.io/badges/config_flow_start.svg)](https://my.home-assistant.io/redirect/config_flow_start/?domain=dewalt_toolconnect)
 <!-- ha-marketplace:exclude-end -->
 
