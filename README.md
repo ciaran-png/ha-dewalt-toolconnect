@@ -173,6 +173,14 @@ These are the commands CI runs, on Python 3.14. The tests use light stand-ins in
 
 Please do not commit real tag MAC addresses, serial numbers or passwords.
 
+`scripts/audit_no_secrets.py` checks every file for hardware addresses (also inside an advertisement frame), device UUIDs, home paths, private network addresses, host names and image metadata. The tests run it, and so does CI. Before you publish a change, run it once more with your own values (the tag's address, your network names), one per line, in a file kept outside the repository:
+
+```bash
+python scripts/audit_no_secrets.py --private-values ../my-private-values.txt
+```
+
+The audit skips `.local-tag.json`, the probe's password file, which git ignores. It fails on any other `.local-*` file and on capture or log files (`.jsonl`, `.log`, `.pcap` and similar) in the repository folder, so keep those elsewhere.
+
 ## Licence
 
 MIT. See `LICENSE`. DEWALT and Tool Connect are trademarks of their owners. This project is not affiliated with or endorsed by DeWalt or Stanley Black & Decker.
