@@ -14,7 +14,6 @@ CONF_ADDRESS = "address"
 CONF_PASSWORD = "password"
 CONF_PTI = "pti"
 CONF_BEACON_UUID = "beacon_uuid"
-CONF_CLEAR_PASSWORD = "clear_password"
 
 # Only hardware Rev 1 (PTI FE0201) has a GATT sequence verified on a real tag
 # (docs/02). Commissioning and Identify are offered for these codes only.
