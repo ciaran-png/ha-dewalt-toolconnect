@@ -41,3 +41,5 @@ jobs:
         run: |
           PYTHONPATH=.:tests python -m unittest discover -s tests
           PYTHONPATH=.:tests pytest -q tests/test_card_setup.py
+      - name: Run the privacy audit
+        run: python scripts/audit_no_secrets.py
