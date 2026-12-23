@@ -16,7 +16,7 @@ These are the notes written before the tag arrived, plus the capture plan that w
 
 1. Start the filtered scanner before pressing the button:
    ```bash
-   python3 tools/dewalt_ble_probe.py scan --duration 120 --out captures_unpaired.jsonl
+   python3 tools/dewalt_ble_probe.py scan --duration 120 --out ../captures_unpaired.jsonl
    ```
 2. Hold the DCE041 button for 3 to 5 seconds until the blue LED blinks.
 3. Record the `manufacturer_data[0x00FE]` payload bytes while the tag is unpaired and idle, while the button is held, and while it is still or moving.
