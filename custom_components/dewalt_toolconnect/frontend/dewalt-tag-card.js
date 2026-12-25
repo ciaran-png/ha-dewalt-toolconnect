@@ -6,6 +6,10 @@ const CARD = "dewalt-tag-card";
 // A set-up tag checks in about every 6 seconds. The sensors go unavailable
 // after Home Assistant's own timeout, so "away" is read from that.
 const STALE_SECONDS = 15 * 60;
+// How long the Find it result stays on the card. The tag is asked to blink
+// for 10 seconds; an error stays longer so it can be read.
+const NOTE_MS = 10 * 1000;
+const ERROR_NOTE_MS = 30 * 1000;
 
 const HEALTH_WORDS = {
   excellent: "Battery excellent",
@@ -57,6 +61,17 @@ function clock(date, hass) {
     });
   } catch (_e) {
     return date.toLocaleTimeString();
+  }
+}
+
+// The time alone today, with the date on any other day.
+function when(date, hass) {
+  if (date.toDateString() === new Date().toDateString()) return clock(date, hass);
+  const options = { month: "short", day: "numeric", hour: "numeric", minute: "2-digit" };
+  try {
+    return date.toLocaleString((hass.locale && hass.locale.language) || undefined, options);
+  } catch (_e) {
+    return date.toLocaleString();
   }
 }
 
@@ -270,19 +285,26 @@ class DewaltTagCard extends HTMLElement {
   async _find(id) {
     if (this._busy) return;
     this._busy = true;
+    clearTimeout(this._noteTimer);
     this._note = "Connecting to the tag.";
     this._error = false;
     this._render();
     try {
       // No toast: the result shows on the card itself.
       await this._hass.callService("button", "press", { entity_id: id }, undefined, false);
-      this._note = "Blinking for 10 seconds.";
+      // The tag acknowledged the writes. Whether it blinks is for you to see.
+      this._note = "Asked the tag to blink for 10 seconds, and it acknowledged.";
     } catch (err) {
       this._note = (err && err.message) || "Could not reach the tag.";
       this._error = true;
     }
     this._busy = false;
     this._render();
+    this._noteTimer = setTimeout(() => {
+      this._note = "";
+      this._error = false;
+      this._render();
+    }, this._error ? ERROR_NOTE_MS : NOTE_MS);
   }
 
   _render() {
@@ -330,7 +352,7 @@ class DewaltTagCard extends HTMLElement {
         // An unavailable sensor carries no attributes, so ask the history
         // once for the room it was last heard in.
         const lastRoom = this._lastRoom(ents.nearest_scanner, nearState);
-        status = whereHtml({ away: true, room: lastRoom, since: clock(last, hass) });
+        status = whereHtml({ away: true, room: lastRoom, since: when(last, hass) });
       }
     } else {
       if (seen && (now - seen) / 1000 > STALE_SECONDS) mode = "stale";
