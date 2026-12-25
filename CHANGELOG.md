@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.3.4, 2026-12-25
 
 - **Find it no longer blames the password for a Bluetooth error.** Before, any error while the link was up, even one before the password was sent, said the tag did not accept the saved password and asked for it again. Now that happens only when the tag refuses the password write, or the Identify write after it, with GATT error 8 (insufficient authorization), the only refusal seen from a tag so far. Everything else after connecting has its own message, which says that this alone does not mean the password is wrong. What the tag really answers to a wrong password is still not known.
 - If a part of the tag's service list is missing, during Find it or setup, the cached list is cleared so that the next try reads it again.
@@ -14,7 +14,7 @@
 - **Button held** no longer turns on for up to 30 seconds from an old cached advertisement when a tag is loaded.
 - Debug logging now follows Find it and setup from start to end: which receiver heard the tag, which one connected and how long it took, each write the tag acknowledged, the full Bluetooth error, and how it ended. The password is never logged, but the error text can contain the tag's Bluetooth address, so check a log before you post it.
 
-Checked with the test suite, the card in Node.js with a stand-in for the browser, and the button hold wait, **Button held**, and stopping Home Assistant during setup against Home Assistant 2026.12.2's own code with made-up advertisements and a pretend Bluetooth connection. Not run on a real tag, adapter or proxy.
+Checked with the test suite, the card in Node.js with a stand-in for the browser, and the button hold wait, **Button held**, and stopping Home Assistant during setup against Home Assistant 2026.12.2's own code with made-up advertisements and a pretend Bluetooth connection. On one real tag, through a local adapter: the update and Find it, which the tag acknowledged. The setup changes and the error cases were not run on a real tag.
 
 ## 0.3.3, 2026-12-17
 

@@ -18,7 +18,7 @@ Built by Ciarán Trevino ([@ciaran-png](https://github.com/ciaran-png)).
 
 | Device | Status |
 |---|---|
-| DEWALT `DCE041` Tool Connect Tag, hardware V1, firmware 01.05.0120 (PTI `FE0201`) | Verified on one real tag. Passive sensors. Identify and local commissioning through Home Assistant and an ESPHome Bluetooth proxy. Neither is verified through Home Assistant's own local Bluetooth adapter. |
+| DEWALT `DCE041` Tool Connect Tag, hardware V1, firmware 01.05.0120 (PTI `FE0201`) | Verified on one real tag. Passive sensors. Identify and local commissioning through Home Assistant and an ESPHome Bluetooth proxy. Commissioning is not verified through Home Assistant's own local Bluetooth adapter; Identify was acknowledged there. |
 | Other Tool Connect devices that send the same advertisement (`DCE041` Rev 2 and 3, `DCE045`, the `DCE042` chip) | Untested. They get passive sensors only: the commissioned flag, the button flag and the raw voltage byte. Those offsets have not been checked on real hardware. |
 
 You need Home Assistant 2026.11 or newer, the Bluetooth integration, and at least one Bluetooth adapter or ESPHome Bluetooth proxy in range of the tag. Identify and commissioning also need a scanner that can open connections (a local adapter, or an ESPHome proxy with active connections turned on).
@@ -114,7 +114,7 @@ Limits: the card is added for you only to a dashboard you have edited yourself, 
 | Commissioned (diagnostic) | On when the tag reports that it is set up. |
 | Identify (button) | Asks the tag to blink its blue LED for 10 seconds. The card calls it **Find it**. `DCE041` Rev 1 only, and only while a password is saved. |
 
-Identify was verified through Home Assistant on 2026-12-10, on Home Assistant 2026.11.3, through an ESPHome Bluetooth proxy that Home Assistant chose itself. It worked twice: once with the old password, and once with the password from a commissioning run through Home Assistant. Both times the tag acknowledged every write and the authentication result read back afterwards was `01`, and on the second run the owner watched the blue LED blink. Identify through Home Assistant's own local Bluetooth adapter has not been run.
+Identify was verified through Home Assistant on 2026-12-10, on Home Assistant 2026.11.3, through an ESPHome Bluetooth proxy that Home Assistant chose itself. It worked twice: once with the old password, and once with the password from a commissioning run through Home Assistant. Both times the tag acknowledged every write and the authentication result read back afterwards was `01`, and on the second run the owner watched the blue LED blink. On 2026-12-25 the tag also acknowledged Identify through Home Assistant's own local Bluetooth adapter, with `01` read back. Nobody was there to see the LED.
 
 Home Assistant only processes an advertisement when its payload changes. The integration re-reads signal strength and the nearest scanner from Home Assistant's own cache every 30 seconds. That uses no radio time and does not wake the tag.
 
