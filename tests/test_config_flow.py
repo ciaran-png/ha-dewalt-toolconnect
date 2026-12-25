@@ -407,6 +407,18 @@ class TestCommission(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(result["menu"]["menu_options"], ["commission", "passive_only"])
         result = await self.flow.async_step_passive_only()
         self.assertEqual(result["data"]["password"], TEST_PASSWORD)
+        # Nothing heard since says whether the tag took it, so neither do we.
+        self.assertEqual(result["description"], "commissioned_unconfirmed")
+        self.assertEqual(result["description_placeholders"]["password"], TEST_PASSWORD)
+
+    async def test_sensors_only_keeps_the_password_when_the_tag_says_it_is_not_set_up(self) -> None:
+        self.fail_on[REV1_AUTH_PASSWORD_UUID] = BleakError("refused")
+        self.wait.side_effect = [None, TimeoutError]
+        await _commission(self.flow)
+        self.last.return_value = _info({SBD: UNCOMMISSIONED})
+        result = await self.flow.async_step_passive_only()
+        self.assertEqual(result["description"], "commissioned_unconfirmed")
+        self.assertEqual(result["data"]["password"], TEST_PASSWORD)
 
     def _replay_like_home_assistant(self, cached) -> None:
         """Offer the cached advert once, then nothing, as Home Assistant does."""
@@ -475,6 +487,27 @@ class TestCommission(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(leaked(records, TEST_PASSWORD), [])
         self.assertNotIn(TEST_PASSWORD.encode().hex(), text)
 
+    async def test_sensors_only_when_the_tag_says_it_is_set_up_after_all(self) -> None:
+        self.fail_on[REV1_COMMISSION_UUID] = BleakError("no response")
+        self.wait.side_effect = [None, TimeoutError]
+        await _commission(self.flow)
+        self.last.return_value = _info({SBD: COMMISSIONED})
+        result = await self.flow.async_step_passive_only()
+        self.assertEqual(result["description"], "commissioned")
+        self.assertEqual(result["data"]["password"], TEST_PASSWORD)
+
+    async def test_retry_that_reads_c402_as_set_up_shows_the_password(self) -> None:
+        self.fail_on[REV1_COMMISSION_UUID] = BleakError("no response")
+        self.wait.side_effect = [None, TimeoutError, None]
+        await _commission(self.flow)
+        self.writes.clear()
+        # No advert says so, but the tag does when it is asked on the next try.
+        self.c402 = b"\x01"
+        result = await _commission(self.flow)
+        self.assertEqual((result["type"], result["description"]), ("create_entry", "commissioned"))
+        self.assertEqual(result["data"]["password"], TEST_PASSWORD)
+        self.assertEqual(self.writes, [])
+
     async def test_form_first(self) -> None:
         result = await self.flow.async_step_commission()
         self.assertEqual(result["type"], "form")
@@ -542,8 +575,10 @@ class TestCommission(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(self.writes[0], (REV1_AUTH_PASSWORD_UUID, TEST_PASSWORD.encode()))
         self.assertEqual(self.writes[-1], (REV1_COMMISSION_UUID, b"\x01"))
         self.client.disconnect.assert_awaited_once()
-        # The confirm wait never ran: the writes were acknowledged.
+        # Only the button hold was waited for. Nothing comes between
+        # acknowledged writes and the entry that keeps the password.
         self.assertEqual(self.wait.await_count, 1)
+        self.assertEqual(result["description"], "commissioned")
 
     async def test_c402_read_error_after_link_loss_writes_nothing(self) -> None:
         async def _drop(char):
@@ -832,7 +867,7 @@ class TestAddCard(TestCommission):
         self.flow._card_choices = None  # even if a dashboard appears now
         result = await self.flow.async_step_passive_only()
         self.assertEqual(result["type"], "create_entry")
-        self.assertEqual(result["description"], "commissioned")
+        self.assertEqual(result["description"], "commissioned_unconfirmed")
         self.assertIsNone(await self.flow._async_ask_card("commission"))
 
     async def test_retry_does_not_ask_again(self) -> None:

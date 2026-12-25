@@ -122,13 +122,18 @@ class TestCardStrings(unittest.TestCase):
     def test_every_done_screen_has_card_variants(self) -> None:
         strings = _load(PKG / "strings.json")
         done = strings["config"]["create_entry"]
-        for base in ("commissioned", "ready", "ready_passive"):
+        for base in ("commissioned", "commissioned_unconfirmed", "ready", "ready_passive"):
             self.assertIn("Community", done[base])
             self.assertIn("By card", done[base])
             self.assertIn("{dashboard}", done[f"{base}_card"])
             self.assertIn("{dashboard}", done[f"{base}_card_failed"])
-        self.assertIn("{password}", done["commissioned_card"])
-        self.assertIn("{password}", done["commissioned_card_failed"])
+        for variant in ("", "_card", "_card_failed"):
+            for base in ("commissioned", "commissioned_unconfirmed"):
+                self.assertIn("{password}", done[base + variant])
+                self.assertIn("Commissioned sensor", done[base + variant])
+                # Acknowledged writes are not the tag saying it is set up.
+                self.assertNotIn("{name} is set up", done[base + variant])
+            self.assertNotIn("accepted", done["commissioned_unconfirmed" + variant])
         self.assertEqual(strings["selector"]["add_card"]["options"]["not_now"], "Not now")
         step = strings["config"]["step"]["add_card"]
         self.assertTrue(step["data_description"]["dashboard"])

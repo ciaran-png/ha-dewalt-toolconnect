@@ -326,7 +326,8 @@ class DewaltToolConnectConfigFlow(ConfigFlow, domain=DOMAIN):
         if self._writes_attempted and self._password is not None:
             # A failed attempt may still have set the tag up with this flow's
             # password. Keep it, or nobody could ever set the tag up again.
-            return self._create_commissioned_entry()
+            # Say the tag took it only if the tag has said so since.
+            return self._create_commissioned_entry(accepted=self._precheck() is True)
         if (ask := await self._async_ask_card("passive_only")) is not None:
             return ask
         return self._create_entry({}, description="ready_passive")
@@ -865,16 +866,17 @@ class DewaltToolConnectConfigFlow(ConfigFlow, domain=DOMAIN):
         return True
 
     @callback
-    def _create_commissioned_entry(self) -> ConfigFlowResult:
+    def _create_commissioned_entry(self, accepted: bool = True) -> ConfigFlowResult:
         """Create the entry and show the new owner password once.
 
         The entry exists before the user sees the password, so closing the
-        dialog does not lose it.
+        dialog does not lose it. The done screen says the tag accepted the
+        settings, or, when accepted is False, that this is not known.
         """
         assert self._password is not None and self._beacon_uuid is not None
         return self._create_entry(
             {CONF_PASSWORD: self._password, CONF_BEACON_UUID: str(self._beacon_uuid)},
-            description="commissioned",
+            description="commissioned" if accepted else "commissioned_unconfirmed",
             description_placeholders={"name": self._title, "password": self._password},
         )
 
