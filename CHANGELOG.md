@@ -1,5 +1,21 @@
 # Changelog
 
+## Unreleased
+
+- **Find it no longer blames the password for a Bluetooth error.** Before, any error while the link was up, even one before the password was sent, said the tag did not accept the saved password and asked for it again. Now that happens only when the tag refuses the password write, or the Identify write after it, with GATT error 8 (insufficient authorization), the only refusal seen from a tag so far. Everything else after connecting has its own message, which says that this alone does not mean the password is wrong. What the tag really answers to a wrong password is still not known.
+- If a part of the tag's service list is missing, during Find it or setup, the cached list is cleared so that the next try reads it again.
+- Setup no longer takes an old button hold for a new one. A hold heard more than 12 seconds ago does not count. A new hold that sends the same frame as the old one is still seen.
+- The last screen of a setup says that the tag accepted the settings, and that the **Commissioned** sensor turns on once the tag is heard saying that it is set up. Before, it said the tag was set up, which Home Assistant did not know yet.
+- Stopping or restarting Home Assistant while it writes to a tag, or on the **Setup did not finish** screen after that, no longer loses the new password. The device is added with it before Home Assistant stops, unless a write failed and the tag has said since then that it is not set up.
+- **Just show its sensors** after a setup that failed during the writes no longer says the tag is set up. The password is still saved and shown, and the screen says it is not known if the tag took it.
+- After Find it, the card says that it asked the tag to blink and that the tag acknowledged it. Before, it said the tag was blinking, which Home Assistant cannot see. The message goes away after 10 seconds, an error after 30.
+- Find it logs a warning when the tag's authentication result is anything other than the `01` seen with a correct password. The press does not fail, because the meaning of other values is not known.
+- The card shows the date with the out-of-range time when it was not today.
+- **Button held** no longer turns on for up to 30 seconds from an old cached advertisement when a tag is loaded.
+- Debug logging now follows Find it and setup from start to end: which receiver heard the tag, which one connected and how long it took, each write the tag acknowledged, the full Bluetooth error, and how it ended. The password is never logged, but the error text can contain the tag's Bluetooth address, so check a log before you post it.
+
+Checked with the test suite, the card in Node.js with a stand-in for the browser, and the button hold wait, **Button held**, and stopping Home Assistant during setup against Home Assistant 2026.12.2's own code with made-up advertisements and a pretend Bluetooth connection. Not run on a real tag, adapter or proxy.
+
 ## 0.3.3, 2026-12-17
 
 Changed after review in the HACS store submission.

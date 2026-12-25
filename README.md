@@ -57,7 +57,7 @@ Home Assistant before 2026.11, with HACS, can't install this release. It needs 2
 3. Home Assistant asks once whether to put the tag's card on a dashboard. Pick one, or **Not now**. When you set the tag up now, this comes before the button hold, so nothing waits between writing the password and saving it. Only dashboards you have edited yourself are offered, so a dashboard Home Assistant builds for you is never replaced. The card is added at the end of that dashboard's first view that can hold cards, and nothing else on the dashboard is changed. If the dashboard already has this tag's card, nothing is added. The done screen says where.
 4. On the last screen, name the device and pick its area. If the tag was heard by a Bluetooth proxy that already has an area, Home Assistant suggests that area.
 
-**The password.** Every set-up tag has a password of 8 letters and numbers. Home Assistant needs it only for **Find it**, which blinks the tag's light. Without it you still get every sensor. Change or remove it later under the device's **Configure**, or with **Reconfigure** on the integration entry. If the tag ever refuses the saved password, Home Assistant asks for the right one under **Settings > Devices & services**.
+**The password.** Every set-up tag has a password of 8 letters and numbers. Home Assistant needs it only for **Find it**, which blinks the tag's light. Without it you still get every sensor. Change or remove it later under the device's **Configure**, or with **Reconfigure** on the integration entry. If the tag refuses a request after the saved password was sent, Home Assistant asks for the right one under **Settings > Devices & services**. A dropped link or any other Bluetooth error does not do that.
 
 ### Set it up now
 
@@ -65,10 +65,10 @@ No DEWALT app or account is needed.
 
 1. Choose **Set it up now**, answer the card question, read the one-line instruction, and press **Submit**.
 2. A countdown appears. Hold the tag's button for 5 seconds, then let go. Do not hold it for 10 seconds or more: that turns the tag off.
-3. As soon as Home Assistant sees the hold, the screen changes to **Setting up the tag**. That takes up to 20 seconds.
-4. **The password is shown once,** on the last screen, after the device already exists, so closing the dialog cannot lose it. Write it down. Home Assistant keeps a copy until you delete the device, but nothing can read it back from the tag.
+3. As soon as Home Assistant sees the hold, the screen changes to **Setting up the tag**. That takes up to 20 seconds. A button hold heard more than 12 seconds ago does not count, so hold the button again on each try.
+4. **The password is shown once,** on the last screen, after the device already exists, so closing the dialog cannot lose it. Write it down. Home Assistant keeps a copy until you delete the device, but nothing can read it back from the tag. The screen says that the tag accepted the settings. That is not yet the tag saying that it is set up: the **Commissioned** sensor turns on once Home Assistant hears the tag say so.
 
-If something goes wrong, the screen says what happened and offers **Try again** (the same password is used every time) or **Just show its sensors**. If the dialog is closed while the tag is being written, the writes still finish and the device is still added with its password.
+If something goes wrong, the screen says what happened and offers **Try again** (the same password is used every time) or **Just show its sensors**. After a try that began writing, that second choice still saves and shows the password, because the tag may have taken it, and the screen says that this is not known. If the dialog is closed while the tag is being written, the writes still finish and the device is still added with its password. If Home Assistant is stopped or restarted after it began writing, the writes may be cut short, but the device is added with that password before it stops. In both cases nothing is added if a write failed and the tag has said since then that it is not set up. A crash or a power cut after the writes began and before the device is added can still lose the password.
 
 What happens under the hood: Home Assistant connects and reads the tag's set-up state first. If the tag reports it is set up, or the state is unknown, nothing is written. If the tag refuses that read while the link is up, which a factory tag does through an ESPHome proxy, Home Assistant relies on the advertisement that started the session, which reported "not set up" with the button held. It then writes a new random password, the first pairing date if it is empty, a new beacon UUID, turns on steady beaconing, and marks the tag set up. The session is capped at 15 seconds and always ends with a disconnect.
 
@@ -86,7 +86,7 @@ If you chose a dashboard during setup, the card is already on it. To add it your
 
 **When to refresh.** A browser tab reads the card list once, the first time it shows a dashboard. If the tab showed a dashboard (or was opened at the main address, which starts on one) before the tag was set up, refresh it once. A tab that stayed in Settings until setup finished needs no refresh. With resources set in YAML, a tab opened before the first tag was added needs one refresh.
 
-It shows when and where the tag was last heard ("Seen 2 min ago, near Garage proxy"), its battery health, a **Button held** chip while the button is down, and a **Find it** button when a password is saved. An out-of-range tag turns grey with the time it was last heard. In YAML:
+It shows when and where the tag was last heard ("Seen 2 min ago, near Garage proxy"), its battery health, a **Button held** chip while the button is down, and a **Find it** button when a password is saved. An out-of-range tag turns grey with the time since when it is out of range, and the date when that was not today. After **Find it** the card says whether the tag acknowledged the request, for 10 seconds, or shows the error for 30. It cannot tell whether the light blinked. In YAML:
 
 ```yaml
 type: custom:dewalt-tag-card
@@ -112,7 +112,7 @@ Limits: the card is added for you only to a dashboard you have edited yourself, 
 | Last seen (diagnostic) | When an adapter or proxy last heard the tag, to the minute. |
 | Button held | On while the tag's button is held down. See below. |
 | Commissioned (diagnostic) | On when the tag reports that it is set up. |
-| Identify (button) | Blinks the blue LED for 10 seconds. The card calls it **Find it**. `DCE041` Rev 1 only, and only while a password is saved. |
+| Identify (button) | Asks the tag to blink its blue LED for 10 seconds. The card calls it **Find it**. `DCE041` Rev 1 only, and only while a password is saved. |
 
 Identify was verified through Home Assistant on 2026-12-10, on Home Assistant 2026.11.3, through an ESPHome Bluetooth proxy that Home Assistant chose itself. It worked twice: once with the old password, and once with the password from a commissioning run through Home Assistant. Both times the tag acknowledged every write and the authentication result read back afterwards was `01`, and on the second run the owner watched the blue LED blink. Identify through Home Assistant's own local Bluetooth adapter has not been run.
 
@@ -154,12 +154,13 @@ The repository holds no DeWalt source code, firmware or app binaries. DeWalt's o
 ## Limits and open items
 
 - Only one tag model and firmware has been tested.
-- How the tag answers a wrong password is not known. The writes may still be acknowledged. Identify reads the tag's authentication result after the password write and logs it at debug level (never the password), so a test with a wrong password can settle this. Until then, enter the password exactly.
+- How the tag answers a wrong password is not known. The writes may still be acknowledged. Identify reads the tag's authentication result after the password write and logs it (never the password): `01` at debug level, anything else as a warning. A test with a wrong password can settle this. Until then, enter the password exactly. Home Assistant asks for the password again only when the tag answers the password write, or the Identify write after it, with GATT error 8 (insufficient authorization), the only refusal seen from a tag so far.
 - Verified through Home Assistant (2026-12-10, Home Assistant 2026.11.3): Identify and local commissioning, both through an ESPHome Bluetooth proxy, with the LED blink seen after commissioning.
 - Not verified: Identify and commissioning through Home Assistant's own local Bluetooth adapter. Commissioning failed there with a BlueZ authentication error.
 - The authentication result read after Identify was `01` with the correct password. What a wrong password returns is unknown, so `01` is not proof of a password match on its own.
 - No conversion from the raw voltage byte to volts.
 - Deleting the integration entry does not unpair the tag.
+- The changes listed as unreleased in `CHANGELOG.md` were checked with tests only, not on a tag.
 
 ## Development
 
@@ -169,7 +170,7 @@ PYTHONPATH=.:tests python -m unittest discover -s tests
 PYTHONPATH=.:tests pytest -q tests/test_card_setup.py
 ```
 
-These are the commands CI runs, on Python 3.14. The tests use light stand-ins in `tests/ha_stubs.py` instead of Home Assistant itself. `tests/test_real_ha.py` is skipped unless `DEWALT_HA_PYTHON` is set to a Python that has Home Assistant installed. `requirements_test.txt` installs it, so the Python you ran `pip` with will do.
+These are the commands CI runs, on Python 3.14. The tests use light stand-ins in `tests/ha_stubs.py` instead of Home Assistant itself. `tests/test_real_ha.py` is skipped unless `DEWALT_HA_PYTHON` is set to a Python that has Home Assistant installed. `requirements_test.txt` installs it, so the Python you ran `pip` with will do. `tests/test_card_js.py` runs the card in Node.js and is skipped when `node` is not installed.
 
 Please do not commit real tag MAC addresses, serial numbers or passwords.
 
