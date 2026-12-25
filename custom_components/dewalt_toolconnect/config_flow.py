@@ -26,7 +26,8 @@ from homeassistant.config_entries import (
     ConfigFlowResult,
     OptionsFlow,
 )
-from homeassistant.core import callback
+from homeassistant.const import EVENT_HOMEASSISTANT_STOP
+from homeassistant.core import CALLBACK_TYPE, Event, callback
 from homeassistant.helpers.selector import (
     SelectOptionDict,
     SelectSelector,
@@ -132,6 +133,7 @@ class DewaltToolConnectConfigFlow(ConfigFlow, domain=DOMAIN):
         self._beacon_uuid: uuid.UUID | None = None
         # True once this flow has started the commissioning writes.
         self._writes_attempted = False
+        self._stop_listener: CALLBACK_TYPE | None = None
         self._search_task: asyncio.Task[None] | None = None
         self._button_task: asyncio.Task[str | None] | None = None
         self._write_task: asyncio.Task[bool | str] | None = None
@@ -404,6 +406,10 @@ class DewaltToolConnectConfigFlow(ConfigFlow, domain=DOMAIN):
                 self._async_write(), f"{DOMAIN} commission {self._title}"
             )
             self._writer = writer
+            if self._stop_listener is None:
+                self._stop_listener = self.hass.bus.async_listen_once(
+                    EVENT_HOMEASSISTANT_STOP, self._hass_stopping
+                )
             writer.add_done_callback(self._writer_done)
             self._write_task = self.hass.async_create_task(_await_shielded(writer))
         if not self._write_task.done():
@@ -426,8 +432,26 @@ class DewaltToolConnectConfigFlow(ConfigFlow, domain=DOMAIN):
     def _writer_done(self, writer: asyncio.Task[bool | str]) -> None:
         """Save the password if the dialog closed while the writes ran."""
         self._writes_ended = bluetooth.MONOTONIC_TIME()
-        if self._removed and not writer.cancelled():
-            self._async_save_written_password()
+        if self._removed:
+            if not writer.cancelled():
+                self._async_save_written_password()
+            self._stop_listening_for_stop()
+
+    @callback
+    def _hass_stopping(self, _event: Event) -> None:
+        """Save the password before Home Assistant stops.
+
+        Home Assistant cancels a write still running and drops the dialog, so
+        neither would save it. Entries added now are still written to disk.
+        """
+        self._stop_listener = None
+        self._async_save_written_password()
+
+    @callback
+    def _stop_listening_for_stop(self) -> None:
+        if self._stop_listener is not None:
+            self._stop_listener()
+            self._stop_listener = None
 
     @callback
     def _async_save_written_password(self) -> None:
@@ -519,6 +543,7 @@ class DewaltToolConnectConfigFlow(ConfigFlow, domain=DOMAIN):
         self._removed = True
         if self._writer is None or self._writer.done():
             self._async_save_written_password()
+            self._stop_listening_for_stop()
 
     async def _async_ask_card(
         self, then: str, then_input: dict[str, Any] | None = None
@@ -815,6 +840,8 @@ class DewaltToolConnectConfigFlow(ConfigFlow, domain=DOMAIN):
                     _LOGGER.debug("%s reports it is set up already (c402)", self._title)
                     return True if self._writes_attempted else ABORT_ALREADY_COMMISSIONED
                 wrote = self._writes_attempted = True
+                # An advert heard after an earlier try says nothing about this one.
+                self._writes_ended = None
                 await commission_tag_rev1(
                     client, self._password, beacon_uuid=self._beacon_uuid
                 )

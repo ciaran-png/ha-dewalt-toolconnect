@@ -552,8 +552,15 @@ def install() -> None:
         SIGNAL_STRENGTH_DECIBELS_MILLIWATT="dBm",
         CONF_ADDRESS="address",
         CONF_PASSWORD="password",
+        EVENT_HOMEASSISTANT_STOP="homeassistant_stop",
     )
-    _module("homeassistant.core", Event=object, HomeAssistant=HomeAssistant, callback=callback)
+    _module(
+        "homeassistant.core",
+        CALLBACK_TYPE=Callable,
+        Event=object,
+        HomeAssistant=HomeAssistant,
+        callback=callback,
+    )
     _module("homeassistant.exceptions", HomeAssistantError=HomeAssistantError)
     _module("homeassistant.data_entry_flow", AbortFlow=AbortFlow)
     _module(
@@ -708,7 +715,16 @@ class FakeHass:
     def __init__(self, entries: list[ConfigEntry] | None = None) -> None:
         self.config_entries = FakeConfigEntries(entries)
         self.tracked_intervals: list[tuple[Callable, Any]] = []
-        self.bus = types.SimpleNamespace(async_listen=lambda *_a, **_k: (lambda: None))
+        self.stop_listeners: list[Callable] = []
+
+        def _listen_once(event_type: str, listener: Callable) -> Callable:
+            assert event_type == "homeassistant_stop"
+            self.stop_listeners.append(listener)
+            return lambda: self.stop_listeners.remove(listener)
+
+        self.bus = types.SimpleNamespace(
+            async_listen=lambda *_a, **_k: (lambda: None), async_listen_once=_listen_once
+        )
         self.device_registry = _FakeRegistry()
         self.area_registry = _FakeRegistry()
         self.data: dict[str, Any] = {}
@@ -718,6 +734,12 @@ class FakeHass:
             self.static_paths.extend(configs)
 
         self.http = types.SimpleNamespace(async_register_static_paths=_register_static_paths)
+
+    def stop(self) -> None:
+        """Tell the listeners that Home Assistant is stopping."""
+        listeners, self.stop_listeners[:] = list(self.stop_listeners), []
+        for listener in listeners:
+            listener(None)
 
     async def async_add_executor_job(self, func: Callable[..., _T], *args: Any) -> _T:
         return func(*args)

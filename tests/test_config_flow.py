@@ -508,6 +508,120 @@ class TestCommission(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(result["data"]["password"], TEST_PASSWORD)
         self.assertEqual(self.writes, [])
 
+    def _record_saves(self) -> AsyncMock:
+        self.flow.hass.config_entries.flow = MagicMock()
+        init = self.flow.hass.config_entries.flow.async_init = AsyncMock()
+        return init
+
+    async def _start_writes_that_stall(self, char: str) -> dict:
+        """Run the setup until the write of char hangs. Return the progress step."""
+
+        async def _write(written, data, response=True):
+            self.writes.append((written, bytes(data)))
+            if written == char:
+                await asyncio.Event().wait()
+
+        self.client.write_gatt_char.side_effect = _write
+        result = await self.flow.async_step_commission({})
+        await result["progress_task"]
+        await self.flow.async_step_wait_for_button()
+        result = await self.flow.async_step_writing()
+        for _ in range(30):
+            await asyncio.sleep(0)
+        self.assertEqual(self.writes[-1][0], char)
+        return result
+
+    async def test_stopping_during_the_writes_saves_the_password(self) -> None:
+        for closed_first in (False, True):
+            with self.subTest(closed_first=closed_first):
+                self.flow = _flow()
+                await _run(self.flow.async_step_bluetooth(_info({SBD: UNCOMMISSIONED})))
+                init = self._record_saves()
+                result = await self._start_writes_that_stall(REV1_BEACON_UUID)
+                if closed_first:
+                    result["progress_task"].cancel()
+                    self.flow.async_remove()
+                # Home Assistant cancels the write, then says it is stopping.
+                self.flow._writer.cancel()
+                self.flow.hass.stop()
+                for _ in range(20):
+                    await asyncio.sleep(0)
+                init.assert_awaited_once()
+                self.assertEqual(init.await_args.kwargs["data"]["password"], TEST_PASSWORD)
+                # The saved entry removes this flow. Nothing is saved twice.
+                self.flow.async_remove()
+                await asyncio.sleep(0)
+                init.assert_awaited_once()
+                self.assertEqual(self.flow.hass.stop_listeners, [])
+
+    async def test_stopping_before_the_dialog_asks_for_the_last_step_saves_the_password(
+        self,
+    ) -> None:
+        # The writes are done, but the browser is gone and never goes on.
+        init = self._record_saves()
+        gate = asyncio.Event()
+
+        async def _write(char, data, response=True):
+            self.writes.append((char, bytes(data)))
+            await gate.wait()
+
+        self.client.write_gatt_char.side_effect = _write
+        result = await self.flow.async_step_commission({})
+        await result["progress_task"]
+        await self.flow.async_step_wait_for_button()
+        result = await self.flow.async_step_writing()
+        self.assertEqual(result["type"], "progress")
+        gate.set()
+        await result["progress_task"]
+        result = await self.flow.async_step_writing()
+        self.assertEqual(result, {"type": "progress_done", "next_step_id": "finish"})
+        self.assertFalse(self.flow._entry_created)
+        self.flow.hass.stop()
+        await asyncio.sleep(0)
+        init.assert_awaited_once()
+        self.assertEqual(init.await_args.kwargs["data"]["password"], TEST_PASSWORD)
+
+    async def test_stopping_on_the_failure_screen_saves_the_password(self) -> None:
+        init = self._record_saves()
+        self.fail_on[REV1_COMMISSION_UUID] = BleakError("no response")
+        self.wait.side_effect = [None, TimeoutError]
+        result = await _commission(self.flow)
+        self.assertEqual(result["menu"]["step_id"], "commission_failed")
+        self.flow.hass.stop()
+        await asyncio.sleep(0)
+        init.assert_awaited_once()
+        self.assertEqual(init.await_args.kwargs["data"]["password"], TEST_PASSWORD)
+
+    async def test_stopping_during_a_retry_ignores_adverts_from_the_first_try(self) -> None:
+        init = self._record_saves()
+        self.fail_on[REV1_AUTH_PASSWORD_UUID] = BleakError("no response")
+        self.wait.side_effect = [None, TimeoutError, None]
+        await _commission(self.flow)
+        # Heard between the two tries: the first one did not set the tag up.
+        self.last.return_value = _info({SBD: UNCOMMISSIONED})
+        await self._start_writes_that_stall(REV1_COMMISSION_UUID)
+        # One listener for the whole flow, however many tries there were.
+        self.assertEqual(len(self.flow.hass.stop_listeners), 1)
+        self.flow.hass.stop()
+        await asyncio.sleep(0)
+        init.assert_awaited_once()
+        self.flow._writer.cancel()
+
+    async def test_stopping_before_any_write_or_after_the_entry_saves_nothing(self) -> None:
+        init = self._record_saves()
+        self.connect.side_effect = BleakError("boom")
+        await _commission(self.flow)
+        self.flow.hass.stop()
+        self.connect.side_effect = None
+        result = await _commission(self.flow)
+        self.assertEqual(result["type"], "create_entry")
+        self.assertEqual(len(self.flow.hass.stop_listeners), 1)
+        self.flow.async_remove()
+        # The finished flow no longer listens for the stop.
+        self.assertEqual(self.flow.hass.stop_listeners, [])
+        await asyncio.sleep(0)
+        init.assert_not_awaited()
+
     async def test_form_first(self) -> None:
         result = await self.flow.async_step_commission()
         self.assertEqual(result["type"], "form")
