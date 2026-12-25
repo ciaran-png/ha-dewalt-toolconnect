@@ -73,7 +73,7 @@
       },
       "reauth_confirm": {
         "title": "Enter the tag's password",
-        "description": "{name} did not accept the saved password. Enter the right one. It was shown when the tag was set up.",
+        "description": "{name} refused Find it after the saved password was sent, so that password may be wrong. Enter the right one. It was shown when the tag was set up.",
         "data": {
           "password": "Password"
         },
@@ -113,7 +113,7 @@
       "not_supported": "This is not a DEWALT Tool Connect tag that Home Assistant can read.",
       "already_commissioned": "This tag was already set up, so nothing was written. Add it again and choose Enter its password.",
       "no_password_needed": "This model has no password to change. It shows its sensors only.",
-      "reauth_successful": "Password saved. Find it works again.",
+      "reauth_successful": "Password saved. Press Find it to try it.",
       "reconfigure_successful": "Password saved."
     },
     "create_entry": {
@@ -208,8 +208,11 @@
     "cannot_connect": {
       "message": "Could not connect to the tag. Move it closer to a Bluetooth proxy and try again."
     },
+    "identify_failed": {
+      "message": "Home Assistant connected to the tag, but the request to blink did not finish. This alone does not mean the saved password is wrong. Move the tag closer to a Bluetooth proxy and try again."
+    },
     "identify_refused": {
-      "message": "The tag did not accept the saved password. Home Assistant has asked for the right one under Settings, Devices and services."
+      "message": "The tag refused the request after the saved password was sent, so that password may be wrong. Home Assistant has asked for the right one under Settings, Devices and services."
     },
     "not_commissioned": {
       "message": "The tag says it is not set up, so nothing was sent. Delete this device, then add the tag again and choose Set it up now."

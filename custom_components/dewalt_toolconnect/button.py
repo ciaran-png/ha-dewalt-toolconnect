@@ -9,8 +9,9 @@ from __future__ import annotations
 
 import asyncio
 import logging
+import time
 
-from bleak.exc import BleakError
+from bleak.exc import BleakCharacteristicNotFoundError, BleakError
 from bleak_retry_connector import BleakClientWithServiceCache, establish_connection
 
 from homeassistant.components import bluetooth
@@ -36,8 +37,14 @@ from .const import (
     MANUFACTURER,
     VERIFIED_GATT_PTI_CODES,
 )
-from .coordinator import DewaltConfigEntry
-from .gatt import identify_tag_rev1
+from .coordinator import DewaltConfigEntry, scanner_display_name
+from .gatt import (
+    PasswordRefusedError,
+    clear_service_cache,
+    connected_receiver,
+    error_text,
+    identify_tag_rev1,
+)
 from .models import decode_manufacturer_data, normalize_password
 
 _LOGGER = logging.getLogger(__name__)
@@ -66,7 +73,7 @@ async def async_setup_entry(
 
 
 class DewaltIdentifyButton(ButtonEntity):
-    """Blink the tag's blue LED for 10 seconds."""
+    """Ask the tag to blink its blue LED for 10 seconds."""
 
     _attr_has_entity_name = True
     _attr_should_poll = False
@@ -140,6 +147,12 @@ async def async_identify_tag(hass: HomeAssistant, entry: DewaltConfigEntry) -> N
 
     coordinator = entry.runtime_data
     async with coordinator.gatt_lock:
+        _LOGGER.debug(
+            "Find it: connecting to %s, last heard by %s",
+            entry.title,
+            scanner_display_name(hass, last.source) if last is not None else None,
+        )
+        started = time.monotonic()
         try:
             client = await establish_connection(
                 BleakClientWithServiceCache,
@@ -148,29 +161,45 @@ async def async_identify_tag(hass: HomeAssistant, entry: DewaltConfigEntry) -> N
                 max_attempts=CONNECT_MAX_ATTEMPTS,
             )
         except (BleakError, TimeoutError) as err:
+            _LOGGER.debug(
+                "Find it: could not connect to %s after %.1f s: %s",
+                entry.title,
+                time.monotonic() - started,
+                error_text(err),
+            )
             raise HomeAssistantError(
                 "Could not connect to the tag. Move it closer to a Bluetooth proxy and try again.",
                 translation_domain=DOMAIN,
                 translation_key="cannot_connect",
             ) from err
+        _LOGGER.debug(
+            "Find it: connected to %s through %s in %.1f s",
+            entry.title,
+            connected_receiver(client),
+            time.monotonic() - started,
+        )
         try:
             # Hard cap so a stalled write cannot hold the link open.
             async with asyncio.timeout(GATT_SESSION_TIMEOUT_SECONDS):
                 await identify_tag_rev1(client, password, seconds=IDENTIFY_SECONDS)
+            _LOGGER.debug("Find it: %s acknowledged every write", entry.title)
         except (BleakError, TimeoutError) as err:
-            # Error type only. Never the password.
-            _LOGGER.debug("Identify session for %s failed: %s", entry.title, type(err).__name__)
-            if isinstance(err, TimeoutError) or not client.is_connected:
-                # The link dropped or stalled. That says nothing about the password.
+            # The error text comes from the Bluetooth stack. Never the password.
+            _LOGGER.debug("Find it: session with %s failed: %s", entry.title, error_text(err))
+            if isinstance(err, BleakCharacteristicNotFoundError):
+                await clear_service_cache(client)
+            if not isinstance(err, PasswordRefusedError) or not client.is_connected:
+                # A dropped or stalled link, a missing characteristic or a
+                # Bluetooth error. That says nothing about the password.
                 raise HomeAssistantError(
-                    "Could not connect to the tag. Move it closer to a Bluetooth proxy and try again.",
+                    "Home Assistant connected to the tag, but the request to blink did not finish. This alone does not mean the saved password is wrong. Move the tag closer to a Bluetooth proxy and try again.",
                     translation_domain=DOMAIN,
-                    translation_key="cannot_connect",
+                    translation_key="identify_failed",
                 ) from err
-            # The link held and the tag said no: the saved password is wrong.
+            # The link held and the tag refused after the password was sent.
             entry.async_start_reauth(hass)
             raise HomeAssistantError(
-                "The tag did not accept the saved password. Home Assistant has asked for the right one under Settings, Devices and services.",
+                "The tag refused the request after the saved password was sent, so that password may be wrong. Home Assistant has asked for the right one under Settings, Devices and services.",
                 translation_domain=DOMAIN,
                 translation_key="identify_refused",
             ) from err
@@ -178,4 +207,4 @@ async def async_identify_tag(hass: HomeAssistant, entry: DewaltConfigEntry) -> N
             try:
                 await client.disconnect()
             except (BleakError, TimeoutError):
-                _LOGGER.debug("Disconnect after Identify failed for %s", entry.title)
+                _LOGGER.debug("Find it: disconnect from %s failed", entry.title)

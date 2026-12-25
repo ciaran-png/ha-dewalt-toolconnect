@@ -3,6 +3,8 @@
 from __future__ import annotations
 
 import asyncio
+import logging
+import types
 import unittest
 from unittest.mock import AsyncMock, MagicMock, patch
 
@@ -10,7 +12,7 @@ import ha_stubs
 
 ha_stubs.install()
 
-from bleak.exc import BleakError  # noqa: E402
+from bleak.exc import BleakCharacteristicNotFoundError, BleakError  # noqa: E402
 from common import (  # noqa: E402
     ADV_ADDRESS,
     BUTTON_HELD_FACTORY,
@@ -37,6 +39,19 @@ from custom_components.dewalt_toolconnect.parser import (  # noqa: E402
 )
 
 
+def _gatt_error(code: int) -> BleakError:
+    """Return a GATT error as an ESPHome proxy reports it."""
+    return BleakError(f"Bluetooth GATT Error handle=13 error={code} description=x")
+
+
+class _LocalGattError(BleakError):
+    """A GATT error as a local adapter reports it: the code is an attribute."""
+
+    def __init__(self, code: int) -> None:
+        super().__init__(code, "GATT Protocol Error")
+        self.code = code
+
+
 class TestIdentifyButton(unittest.IsolatedAsyncioTestCase):
     async def asyncSetUp(self) -> None:
         self.calls: list[str] = []
@@ -46,6 +61,8 @@ class TestIdentifyButton(unittest.IsolatedAsyncioTestCase):
             # Yield like a real GATT write, so concurrent presses could interleave.
             await asyncio.sleep(0)
             self.calls.append(f"write:{uuid}:{bytes(data).hex()}")
+            if uuid in self.fail_on:
+                raise self.fail_on[uuid]
 
         async def _read(uuid):
             await asyncio.sleep(0)
@@ -58,6 +75,9 @@ class TestIdentifyButton(unittest.IsolatedAsyncioTestCase):
         self.client.write_gatt_char = AsyncMock(side_effect=_write)
         self.client.read_gatt_char = AsyncMock(side_effect=_read)
         self.client.disconnect = AsyncMock(side_effect=_disconnect)
+        self.client.clear_cache = AsyncMock(return_value=True)
+        self.client._connected_scanner = types.SimpleNamespace(name="Garage proxy")
+        self.fail_on: dict[str, BaseException] = {}
         self.client.is_connected = True
         char = MagicMock()
         char.uuid = REV1_TAG_IDENTIFY_CHAR_UUID
@@ -80,6 +100,11 @@ class TestIdentifyButton(unittest.IsolatedAsyncioTestCase):
             patch.object(button, "establish_connection", self.connect),
             patch.object(bluetooth, "async_ble_device_from_address", self.lookup),
             patch.object(bluetooth, "async_last_service_info", self.last),
+            patch.object(
+                bluetooth,
+                "async_scanner_by_source",
+                lambda hass, source: types.SimpleNamespace(name="Hall proxy"),
+            ),
         ):
             p.start()
             self.addCleanup(p.stop)
@@ -186,19 +211,103 @@ class TestIdentifyButton(unittest.IsolatedAsyncioTestCase):
 
     async def test_connect_failure(self) -> None:
         self.connect.side_effect = BleakError("no route")
-        with self.assertRaises(HomeAssistantError) as ctx:
+        with capture_integration_logs() as records, self.assertRaises(HomeAssistantError) as ctx:
             await self.button.async_press()
         self.assertEqual(ctx.exception.translation_key, "cannot_connect")
+        # The cause and the receiver that heard the tag are in the debug log.
+        text = "\n".join(r.getMessage() for r in records)
+        self.assertIn("no route", text)
+        self.assertIn("Hall proxy", text)
 
-    async def test_refused_write_still_disconnects(self) -> None:
-        self.client.write_gatt_char.side_effect = BleakError("Insufficient authentication")
+    async def _press_fails(self) -> str | None:
+        """Press the button, expect an error, and return its translation key."""
+        self.calls.clear()
+        self.client.disconnect.reset_mock()
         with self.assertRaises(HomeAssistantError) as ctx:
             await self.button.async_press()
-        self.assertEqual(ctx.exception.translation_key, "identify_refused")
-        self.assertTrue(getattr(self.entry, "reauth_started", False))
         self.assertNotIn(TEST_PASSWORD, str(ctx.exception))
         self.assertEqual(self.calls[-1], "disconnect")
         self.client.disconnect.assert_awaited_once()
+        return ctx.exception.translation_key
+
+    async def test_refusal_after_the_password_asks_for_it_again(self) -> None:
+        for char in (REV1_AUTH_PASSWORD_UUID, REV1_TAG_IDENTIFY_CHAR_UUID):
+            for error in (_gatt_error(8), _LocalGattError(8)):
+                with self.subTest(char=char, error=repr(error)):
+                    self.entry.reauth_started = False
+                    self.fail_on = {char: error}
+                    self.assertEqual(await self._press_fails(), "identify_refused")
+                    self.assertTrue(self.entry.reauth_started)
+
+    async def test_other_bluetooth_errors_never_blame_the_password(self) -> None:
+        cases = [
+            # The first write is refused before the password was sent.
+            (REV1_PAIRING_CONTROL_UUID, _gatt_error(8)),
+            (REV1_PAIRING_CONTROL_UUID, _gatt_error(133)),
+            # After the password, but not a refusal by the tag.
+            (REV1_AUTH_PASSWORD_UUID, _gatt_error(133)),
+            # Insufficient authentication: the link is not paired.
+            (REV1_AUTH_PASSWORD_UUID, _gatt_error(5)),
+            # The code is the first one: the description is free text.
+            (REV1_AUTH_PASSWORD_UUID, BleakError(f"{_gatt_error(133)} error=8")),
+            (REV1_AUTH_PASSWORD_UUID, _LocalGattError(5)),
+            (REV1_AUTH_PASSWORD_UUID, BleakError("something else")),
+            (REV1_TAG_IDENTIFY_CHAR_UUID, _gatt_error(14)),
+        ]
+        for char, error in cases:
+            with self.subTest(char=char, error=repr(error)):
+                self.fail_on = {char: error}
+                with capture_integration_logs() as records:
+                    self.assertEqual(await self._press_fails(), "identify_failed")
+                self.assertFalse(getattr(self.entry, "reauth_started", False))
+                self.assertTrue(any(str(error) in r.getMessage() for r in records))
+                self.client.clear_cache.assert_not_awaited()
+
+    async def test_refusal_with_the_link_gone_never_blames_the_password(self) -> None:
+        self.fail_on = {REV1_AUTH_PASSWORD_UUID: _gatt_error(8)}
+        self.client.is_connected = False
+        self.assertEqual(await self._press_fails(), "identify_failed")
+        self.assertFalse(getattr(self.entry, "reauth_started", False))
+
+    async def test_missing_characteristic_clears_the_service_cache(self) -> None:
+        for clear in (AsyncMock(return_value=True), AsyncMock(side_effect=BleakError("no"))):
+            for char in (REV1_PAIRING_CONTROL_UUID, REV1_TAG_IDENTIFY_CHAR_UUID):
+                with self.subTest(clear=clear.side_effect, char=char):
+                    clear.reset_mock()
+                    self.client.clear_cache = clear
+                    self.fail_on = {char: BleakCharacteristicNotFoundError(char)}
+                    self.assertEqual(await self._press_fails(), "identify_failed")
+                    clear.assert_awaited_once()
+                    self.assertFalse(getattr(self.entry, "reauth_started", False))
+
+    async def test_unexpected_authentication_result_is_a_warning(self) -> None:
+        # What a wrong password reads is not known, so the press does not fail.
+        for value, warned in ((b"\x01", False), (b"\x00", True), (b"", True)):
+            with self.subTest(value=value):
+                self.client.read_gatt_char.side_effect = None
+                self.client.read_gatt_char.return_value = value
+                with capture_integration_logs() as records:
+                    await self.button.async_press()
+                levels = [r.levelno for r in records]
+                self.assertEqual(logging.WARNING in levels, warned)
+                self.assertFalse(getattr(self.entry, "reauth_started", False))
+                self.assertEqual(leaked(records, TEST_PASSWORD), [])
+
+    async def test_debug_log_tells_the_whole_session(self) -> None:
+        with capture_integration_logs() as records:
+            await self.button.async_press()
+        text = "\n".join(r.getMessage() for r in records)
+        for part in (
+            "last heard by Hall proxy",
+            "connected to Desk tag through Garage proxy in",
+            "acknowledged pairing control (c401)",
+            "acknowledged the password (c404)",
+            "acknowledged Identify",
+            "Desk tag acknowledged every write",
+        ):
+            self.assertIn(part, text)
+        self.assertEqual(leaked(records, TEST_PASSWORD), [])
+        self.assertNotIn(TEST_PASSWORD.encode().hex(), text)
 
     async def test_timeout_still_disconnects_and_disconnect_error_is_swallowed(self) -> None:
         self.client.write_gatt_char.side_effect = TimeoutError
@@ -206,15 +315,17 @@ class TestIdentifyButton(unittest.IsolatedAsyncioTestCase):
         with self.assertRaises(HomeAssistantError) as ctx:
             await self.button.async_press()
         # A timeout says nothing about the password.
-        self.assertEqual(ctx.exception.translation_key, "cannot_connect")
+        self.assertEqual(ctx.exception.translation_key, "identify_failed")
+        self.assertFalse(getattr(self.entry, "reauth_started", False))
         self.client.disconnect.assert_awaited_once()
 
-    async def test_dropped_link_is_cannot_connect_not_password(self) -> None:
+    async def test_dropped_link_is_not_a_password_problem(self) -> None:
         self.client.write_gatt_char.side_effect = BleakError("Not connected")
         self.client.is_connected = False
         with self.assertRaises(HomeAssistantError) as ctx:
             await self.button.async_press()
-        self.assertEqual(ctx.exception.translation_key, "cannot_connect")
+        self.assertEqual(ctx.exception.translation_key, "identify_failed")
+        self.assertFalse(getattr(self.entry, "reauth_started", False))
         self.client.disconnect.assert_awaited_once()
 
     async def test_stalled_write_is_capped_and_disconnects(self) -> None:
@@ -225,7 +336,7 @@ class TestIdentifyButton(unittest.IsolatedAsyncioTestCase):
         with patch.object(button, "GATT_SESSION_TIMEOUT_SECONDS", 0.05):
             with self.assertRaises(HomeAssistantError) as ctx:
                 await asyncio.wait_for(self.button.async_press(), 2)
-        self.assertEqual(ctx.exception.translation_key, "cannot_connect")
+        self.assertEqual(ctx.exception.translation_key, "identify_failed")
         self.client.disconnect.assert_awaited_once()
         self.assertFalse(self.entry.runtime_data.gatt_lock.locked())
 
