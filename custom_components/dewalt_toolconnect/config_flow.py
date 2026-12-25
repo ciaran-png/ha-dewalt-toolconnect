@@ -6,6 +6,7 @@ import asyncio
 from collections.abc import Mapping
 import contextlib
 import logging
+import time
 from typing import Any
 import uuid
 
@@ -49,8 +50,15 @@ from .const import (
     GATT_SESSION_TIMEOUT_SECONDS,
     VERIFIED_GATT_PTI_CODES,
 )
-from .coordinator import button_hold_is_old
-from .gatt import commission_tag_rev1, generate_owner_password, read_commissioned_rev1
+from .coordinator import button_hold_is_old, scanner_display_name
+from .gatt import (
+    clear_service_cache,
+    commission_tag_rev1,
+    connected_receiver,
+    error_text,
+    generate_owner_password,
+    read_commissioned_rev1,
+)
 from .models import decode_manufacturer_data, normalize_password, tag_title
 from .parser import SBD_COMPANY_ID, ToolConnectAdvertisement
 
@@ -710,9 +718,11 @@ class DewaltToolConnectConfigFlow(ConfigFlow, domain=DOMAIN):
             else:
                 adverts.result()
         except TimeoutError:
+            _LOGGER.debug("No button hold heard from %s in time", self._title)
             return "no_button_press"
         finally:
             adverts.cancel()
+        _LOGGER.debug("Button hold heard from %s", self._title)
         return None
 
     def _last_advert(self) -> ToolConnectAdvertisement | None:
@@ -738,8 +748,16 @@ class DewaltToolConnectConfigFlow(ConfigFlow, domain=DOMAIN):
             self.hass, address, connectable=True
         )
         if ble_device is None:
+            _LOGGER.debug("No receiver that can connect hears %s", self._title)
             return "not_connectable"
 
+        last = bluetooth.async_last_service_info(self.hass, address, connectable=False)
+        _LOGGER.debug(
+            "Connecting to %s for commissioning, last heard by %s",
+            self._title,
+            scanner_display_name(self.hass, last.source) if last is not None else None,
+        )
+        started = time.monotonic()
         try:
             # docs/02 step A1 bonds the tag. pair=True asks the backend to bond.
             client = await establish_connection(
@@ -749,9 +767,20 @@ class DewaltToolConnectConfigFlow(ConfigFlow, domain=DOMAIN):
                 max_attempts=CONNECT_MAX_ATTEMPTS,
                 pair=True,
             )
-        except (BleakError, TimeoutError):
-            _LOGGER.debug("Could not connect to %s for commissioning", self._title)
+        except (BleakError, TimeoutError) as err:
+            _LOGGER.debug(
+                "Could not connect to %s for commissioning after %.1f s: %s",
+                self._title,
+                time.monotonic() - started,
+                error_text(err),
+            )
             return "cannot_connect"
+        _LOGGER.debug(
+            "Connected to %s through %s in %.1f s",
+            self._title,
+            connected_receiver(client),
+            time.monotonic() - started,
+        )
 
         wrote = False
         try:
@@ -782,11 +811,13 @@ class DewaltToolConnectConfigFlow(ConfigFlow, domain=DOMAIN):
                     _LOGGER.debug("Commissioned state of %s is unknown", self._title)
                     return "status_unreadable"
                 if state:
+                    _LOGGER.debug("%s reports it is set up already (c402)", self._title)
                     return True if self._writes_attempted else ABORT_ALREADY_COMMISSIONED
                 wrote = self._writes_attempted = True
                 await commission_tag_rev1(
                     client, self._password, beacon_uuid=self._beacon_uuid
                 )
+            _LOGGER.debug("%s acknowledged every commissioning write", self._title)
             return True
         except (BleakError, TimeoutError) as err:
             _LOGGER.debug(
@@ -796,6 +827,8 @@ class DewaltToolConnectConfigFlow(ConfigFlow, domain=DOMAIN):
                 err,
                 exc_info=True,
             )
+            if isinstance(err, BleakCharacteristicNotFoundError):
+                await clear_service_cache(client)
             if not wrote:
                 return "status_unreadable"
         finally:
@@ -807,7 +840,9 @@ class DewaltToolConnectConfigFlow(ConfigFlow, domain=DOMAIN):
         # Writes were sent and something failed. The final c402 = 01 write
         # may still have landed with its reply lost, so watch the adverts.
         if await self._async_wait_for_commissioned(address, mac):
+            _LOGGER.debug("%s advertised that it is set up after all", self._title)
             return True
+        _LOGGER.debug("%s has not advertised that it is set up", self._title)
         return "commission_failed"
 
     async def _async_wait_for_commissioned(self, address: str, mac: str) -> bool:

@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import asyncio
+import types
 import unittest
 import uuid
 from unittest.mock import AsyncMock, MagicMock, patch
@@ -248,6 +249,8 @@ class TestCommission(unittest.IsolatedAsyncioTestCase):
 
         self.client.read_gatt_char = AsyncMock(side_effect=_read)
         self.client.disconnect = AsyncMock()
+        self.client.clear_cache = AsyncMock(return_value=True)
+        self.client._connected_scanner = types.SimpleNamespace(name="Garage proxy")
         self.ble_device = object()
         self.connect = AsyncMock(return_value=self.client)
         self.wait = AsyncMock()
@@ -256,6 +259,11 @@ class TestCommission(unittest.IsolatedAsyncioTestCase):
         self.patches = [
             patch.object(bluetooth, "async_process_advertisements", self.wait),
             patch.object(bluetooth, "async_last_service_info", self.last),
+            patch.object(
+                bluetooth,
+                "async_scanner_by_source",
+                lambda hass, source: types.SimpleNamespace(name="Hall proxy"),
+            ),
             patch.object(
                 bluetooth, "async_ble_device_from_address", MagicMock(return_value=self.ble_device)
             ),
@@ -447,6 +455,26 @@ class TestCommission(unittest.IsolatedAsyncioTestCase):
         # The wait for a callback does not go on in the background.
         self.assertTrue(self.wait_cancelled)
 
+    async def test_debug_log_tells_the_whole_commissioning_run(self) -> None:
+        self.last.return_value = _info({SBD: UNCOMMISSIONED})
+        with capture_integration_logs() as records:
+            await _commission(self.flow)
+        text = "\n".join(r.getMessage() for r in records)
+        for part in (
+            "Button hold heard",
+            "last heard by Hall proxy",
+            "through Garage proxy in",
+            "acknowledged the password (c404)",
+            "acknowledged the first pairing date (c403)",
+            "acknowledged the beacon UUID (c408)",
+            "acknowledged beacon control (c40b)",
+            "acknowledged the set-up state (c402)",
+            "acknowledged every commissioning write",
+        ):
+            self.assertIn(part, text)
+        self.assertEqual(leaked(records, TEST_PASSWORD), [])
+        self.assertNotIn(TEST_PASSWORD.encode().hex(), text)
+
     async def test_form_first(self) -> None:
         result = await self.flow.async_step_commission()
         self.assertEqual(result["type"], "form")
@@ -533,6 +561,8 @@ class TestCommission(unittest.IsolatedAsyncioTestCase):
         self.c402 = BleakCharacteristicNotFoundError(REV1_COMMISSION_UUID)
         result = await _commission(self.flow)
         self.assertEqual(result["errors"], {"base": "status_unreadable"})
+        # The service list may be an old cached one: the next try reads it anew.
+        self.client.clear_cache.assert_awaited_once()
         self.assertEqual(self.writes, [])
         self.client.disconnect.assert_awaited_once()
 
@@ -633,8 +663,10 @@ class TestCommission(unittest.IsolatedAsyncioTestCase):
 
     async def test_cannot_connect(self) -> None:
         self.connect.side_effect = BleakError("boom")
-        result = await _commission(self.flow)
+        with capture_integration_logs() as records:
+            result = await _commission(self.flow)
         self.assertEqual(result["errors"], {"base": "cannot_connect"})
+        self.assertTrue(any("boom" in r.getMessage() for r in records))
 
     async def test_write_refused_still_disconnects(self) -> None:
         self.fail_on[REV1_AUTH_PASSWORD_UUID] = BleakError("refused")
