@@ -49,6 +49,7 @@ from .const import (
     GATT_SESSION_TIMEOUT_SECONDS,
     VERIFIED_GATT_PTI_CODES,
 )
+from .coordinator import button_hold_is_old
 from .gatt import commission_tag_rev1, generate_owner_password, read_commissioned_rev1
 from .models import decode_manufacturer_data, normalize_password, tag_title
 from .parser import SBD_COMPANY_ID, ToolConnectAdvertisement
@@ -78,6 +79,8 @@ BLUETOOTH_SETUP_URL = (
 )
 # How long Add integration listens for a tag when none has been heard yet.
 SEARCH_SECONDS = 30
+# How often the wait for a button hold looks at Home Assistant's advert cache.
+BUTTON_CACHE_CHECK_SECONDS = 1
 
 # The reason line on the "setup did not finish" screen. Menus cannot carry
 # translated errors, so the English line goes in as a placeholder.
@@ -678,19 +681,38 @@ class DewaltToolConnectConfigFlow(ConfigFlow, domain=DOMAIN):
         def _button_held(service_info: BluetoothServiceInfoBleak) -> bool:
             adv = decode_manufacturer_data(service_info.manufacturer_data, mac)
             return (
-                adv is not None and adv.is_button_pressed and not adv.is_commissioned
+                adv is not None
+                and adv.is_button_pressed
+                and not adv.is_commissioned
+                # Home Assistant replays its cached advert at once.
+                and not button_hold_is_old(service_info)
             )
 
-        try:
-            await bluetooth.async_process_advertisements(
+        address = self._discovery_info.address
+        adverts = self.hass.async_create_task(
+            bluetooth.async_process_advertisements(
                 self.hass,
                 _button_held,
-                BluetoothCallbackMatcher(address=self._discovery_info.address, connectable=False),
+                BluetoothCallbackMatcher(address=address, connectable=False),
                 BluetoothScanningMode.PASSIVE,
                 COMMISSION_BUTTON_WAIT_SECONDS,
             )
+        )
+        try:
+            while not adverts.done():
+                # Home Assistant calls back only when the advert changes. When
+                # the last frame it heard was an old hold, a new hold sends the
+                # same frame, which updates the cache and nothing else.
+                last = bluetooth.async_last_service_info(self.hass, address, connectable=False)
+                if last is not None and _button_held(last):
+                    break
+                await asyncio.wait({adverts}, timeout=BUTTON_CACHE_CHECK_SECONDS)
+            else:
+                adverts.result()
         except TimeoutError:
             return "no_button_press"
+        finally:
+            adverts.cancel()
         return None
 
     def _last_advert(self) -> ToolConnectAdvertisement | None:

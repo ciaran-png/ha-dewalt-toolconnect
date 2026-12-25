@@ -400,6 +400,53 @@ class TestCommission(unittest.IsolatedAsyncioTestCase):
         result = await self.flow.async_step_passive_only()
         self.assertEqual(result["data"]["password"], TEST_PASSWORD)
 
+    def _replay_like_home_assistant(self, cached) -> None:
+        """Offer the cached advert once, then nothing, as Home Assistant does."""
+        self.last.side_effect = lambda *_a, **_k: cached[0]
+
+        self.wait_cancelled = False
+
+        async def _wait(_hass, wanted, _matcher, _mode, timeout):
+            if not wanted(cached[0]):
+                try:
+                    await asyncio.sleep(timeout)
+                except asyncio.CancelledError:
+                    self.wait_cancelled = True
+                    raise
+                raise TimeoutError
+
+        self.wait.side_effect = _wait
+
+    async def test_old_button_hold_is_not_a_live_one(self) -> None:
+        old = _info({SBD: BUTTON_HELD_FACTORY})
+        old.time -= 120
+        self._replay_like_home_assistant([old])
+        with patch.object(config_flow, "COMMISSION_BUTTON_WAIT_SECONDS", 0.05):
+            for _ in range(2):
+                result = await _commission(self.flow)
+                self.assertEqual(result["errors"], {"base": "no_button_press"})
+        self.connect.assert_not_called()
+
+    async def test_new_hold_after_an_old_one_is_seen_from_the_cache(self) -> None:
+        # The new hold sends the same frame as the old one, so Home Assistant
+        # updates its cache and does not call back.
+        old = _info({SBD: BUTTON_HELD_FACTORY})
+        old.time -= 120
+        cached = [old]
+        self._replay_like_home_assistant(cached)
+        with (
+            patch.object(config_flow, "COMMISSION_BUTTON_WAIT_SECONDS", 5),
+            patch.object(config_flow, "BUTTON_CACHE_CHECK_SECONDS", 0.01),
+        ):
+            wait = asyncio.create_task(self.flow._async_wait_for_button())
+            await asyncio.sleep(0.05)
+            self.assertFalse(wait.done())
+            cached[0] = _info({SBD: BUTTON_HELD_FACTORY})
+            self.assertIsNone(await asyncio.wait_for(wait, 1))
+            await asyncio.sleep(0)
+        # The wait for a callback does not go on in the background.
+        self.assertTrue(self.wait_cancelled)
+
     async def test_form_first(self) -> None:
         result = await self.flow.async_step_commission()
         self.assertEqual(result["type"], "form")
