@@ -144,6 +144,22 @@ class TestCoordinator(unittest.TestCase):
         self.assertFalse(old["button_held"])
         self.assertTrue(old["commissioned"])
 
+    def test_old_hold_replayed_on_start_reads_button_off(self) -> None:
+        # Home Assistant hands a new listener its cached advert at once, so
+        # the age rule is part of the update method and not only of the refresh.
+        coord = DewaltToolConnectCoordinator(
+            self.hass, MagicMock(), ADV_ADDRESS, lambda s: process_service_info(self.hass, _entry(), s)
+        )
+        held = _info({SBD: BUTTON_HELD_COMMISSIONED})
+        held.time = 1000.0
+        for now, expected in ((1005.0, True), (1150.0, False)):
+            with self.subTest(age=now - held.time), patch.object(
+                bluetooth, "MONOTONIC_TIME", return_value=now
+            ):
+                values = binary_sensor.build_binary_values(coord._update_method(held))
+                self.assertIs(values["button_held"], expected)
+                self.assertTrue(values["commissioned"])
+
     def test_unpair_clears_values_and_ibeacon_frame_keeps_them(self) -> None:
         entry = _entry()
         coord = DewaltToolConnectCoordinator(

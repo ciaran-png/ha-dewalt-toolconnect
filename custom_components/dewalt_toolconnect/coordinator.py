@@ -3,7 +3,6 @@
 from __future__ import annotations
 
 import asyncio
-import dataclasses
 import logging
 from collections.abc import Callable
 from datetime import datetime, timedelta
@@ -124,6 +123,17 @@ def wall_clock_minute(monotonic_time: float | None) -> datetime | None:
     return seen.replace(second=0, microsecond=0)
 
 
+def button_hold_is_old(service_info: BluetoothServiceInfoBleak) -> bool:
+    """Return True if an advert is too old to show a live button hold.
+
+    A hold longer than 10 s powers the tag off, so its last frame can say
+    "held" forever, and Home Assistant replays that frame to every new
+    listener.
+    """
+    heard = getattr(service_info, "time", None)
+    return heard is not None and bluetooth.MONOTONIC_TIME() - heard > BUTTON_HELD_MAX_AGE_SECONDS
+
+
 def process_service_info(
     hass: HomeAssistant,
     entry: ConfigEntry,
@@ -142,6 +152,7 @@ def process_service_info(
         source=service_info.source,
         scanner_name=scanner_display_name(hass, service_info.source),
         device_name=entry.title,
+        button_stale=button_hold_is_old(service_info),
         last_seen=wall_clock_minute(getattr(service_info, "time", None)),
         suggested_area=scanner_area_name(hass, service_info.source),
         room=scanner_room_name(hass, service_info.source),
@@ -232,10 +243,5 @@ class DewaltToolConnectCoordinator(PassiveBluetoothProcessorCoordinator[TagUpdat
         )
         if service_info is None:
             return
-        update = self._update_method(service_info)
-        if bluetooth.MONOTONIC_TIME() - service_info.time > BUTTON_HELD_MAX_AGE_SECONDS:
-            # A hold longer than 10 s powers the tag off, so its last frame
-            # can say "held" forever. An old cached frame is not a live hold.
-            update = dataclasses.replace(update, button_stale=True)
-        self.async_set_updated_data(update)
+        self.async_set_updated_data(self._update_method(service_info))
         self._async_notify_room()
