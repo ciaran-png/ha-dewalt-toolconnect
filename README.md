@@ -51,7 +51,7 @@ Home Assistant before 2026.11, with HACS, can't install this release. It needs 2
 
 1. Open **Settings > Devices & services**. A tag Home Assistant has heard shows up under **Discovered** with its name, for example "DEWALT tag 0A1B". Choose **Add**. If it is not there, choose **Add integration > DEWALT Tool Connect**: with one tag in range it goes straight to that tag, and with none it listens for 30 seconds while you wake the tag with a 3 second button hold.
 2. Home Assistant offers only what fits the tag:
-   - **A new tag:** **Set it up now (recommended)** or **Just show its sensors**.
+   - **A new tag:** **Set it up now (recommended)** or **Just show its sensors**. Temperature and cell health stay unknown until the tag is set up. To set it up later, delete the device and add the tag again.
    - **A tag that was set up before** (for example in the DEWALT app): **Enter its password** or **Just show its sensors**.
    - **Models without a verified setup** get one confirm screen and their sensors.
 3. Home Assistant asks once whether to put the tag's card on a dashboard. Pick one, or **Not now**. When you set the tag up now, this comes before the button hold, so nothing waits between writing the password and saving it. Only dashboards you have edited yourself are offered, so a dashboard Home Assistant builds for you is never replaced. The card is added at the end of that dashboard's first view that can hold cards, and nothing else on the dashboard is changed. If the dashboard already has this tag's card, nothing is added. The done screen says where.
@@ -156,11 +156,11 @@ The repository holds no DeWalt source code, firmware or app binaries. DeWalt's o
 - Only one tag model and firmware has been tested.
 - How the tag answers a wrong password is not known. The writes may still be acknowledged. Identify reads the tag's authentication result after the password write and logs it (never the password): `01` at debug level, anything else as a warning. A test with a wrong password can settle this. Until then, enter the password exactly. Home Assistant asks for the password again only when the tag answers the password write, or the Identify write after it, with GATT error 8 (insufficient authorization), the only refusal seen from a tag so far.
 - Verified through Home Assistant (2026-12-10, Home Assistant 2026.11.3): Identify and local commissioning, both through an ESPHome Bluetooth proxy, with the LED blink seen after commissioning.
-- Not verified: Identify and commissioning through Home Assistant's own local Bluetooth adapter. Commissioning failed there with a BlueZ authentication error.
+- Through Home Assistant's own local Bluetooth adapter, the tag acknowledged Identify (2026-12-25), with nobody there to see the LED. Commissioning is not verified there: the one attempt failed with a BlueZ authentication error.
 - The authentication result read after Identify was `01` with the correct password. What a wrong password returns is unknown, so `01` is not proof of a password match on its own.
 - No conversion from the raw voltage byte to volts.
 - Deleting the integration entry does not unpair the tag.
-- The changes listed as unreleased in `CHANGELOG.md` were checked with tests only, not on a tag.
+- What was checked on a real tag for each release, and what was not, is in `CHANGELOG.md`.
 
 ## Development
 

@@ -1,5 +1,13 @@
 # Changelog
 
+## Unreleased
+
+- **Temperature stays in your own unit after a restart.** With Home Assistant set to °C, the temperature came back in °F after each restart of Home Assistant.
+- The setup screens no longer promise temperature and cell health for models that do not report them, or for a new tag that is only added for its sensors. They stay unknown until such a tag is set up.
+- README: the notes on Identify through a local Bluetooth adapter agree with each other.
+
+Checked with the test suite, and the restart against Home Assistant 2026.12.3 with made-up advertisements. Not on a tag.
+
 ## 0.3.4, 2026-12-25
 
 - **Find it no longer blames the password for a Bluetooth error.** Before, any error while the link was up, even one before the password was sent, said the tag did not accept the saved password and asked for it again. Now that happens only when the tag refuses the password write, or the Identify write after it, with GATT error 8 (insufficient authorization), the only refusal seen from a tag so far. Everything else after connecting has its own message, which says that this alone does not mean the password is wrong. What the tag really answers to a wrong password is still not known.
