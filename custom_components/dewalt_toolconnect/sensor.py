@@ -128,6 +128,19 @@ class DewaltToolConnectSensorEntity(
 ):
     """A DEWALT Tool Connect sensor."""
 
+    def __init__(
+        self,
+        processor: PassiveBluetoothDataProcessor[int | str | None, TagUpdate],
+        entity_key: PassiveBluetoothEntityKey,
+        description: SensorEntityDescription,
+        context: Any = None,
+    ) -> None:
+        """Initialize the sensor."""
+        super().__init__(processor, entity_key, description, context)
+        # A description restored after a restart has its enums flattened to
+        # text, and Home Assistant then no longer converts the temperature.
+        self.entity_description = SENSOR_DESCRIPTIONS.get(entity_key.key, description)
+
     @property
     def native_value(self) -> int | str | datetime | None:
         """Return the native value."""

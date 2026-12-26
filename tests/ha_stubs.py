@@ -512,7 +512,11 @@ class PassiveBluetoothProcessorEntity(Entity, Generic[_T]):
     _attr_has_entity_name = True
 
     def __init__(
-        self, processor: Any, entity_key: PassiveBluetoothEntityKey, description: Any
+        self,
+        processor: Any,
+        entity_key: PassiveBluetoothEntityKey,
+        description: Any,
+        context: Any = None,
     ) -> None:
         self.processor = processor
         self.entity_key = entity_key

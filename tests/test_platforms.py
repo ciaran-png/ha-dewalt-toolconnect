@@ -211,6 +211,21 @@ class TestSensorMapping(unittest.TestCase):
         self.assertIsNone(bdata.entity_descriptions[key("button_held")].entity_category)
 
 
+    def test_restored_description_keeps_its_enums(self) -> None:
+        # Home Assistant stores descriptions as text. It converts the
+        # temperature only when the device class is the enum member itself.
+        restored = sensor.SensorEntityDescription(
+            key="temperature", device_class="temperature", native_unit_of_measurement="°F"
+        )
+        entity = sensor.DewaltToolConnectSensorEntity(
+            MagicMock(), PassiveBluetoothEntityKey("temperature", None), restored
+        )
+        self.assertIs(
+            entity.entity_description.device_class,
+            sensor.SENSOR_DESCRIPTIONS["temperature"].device_class,
+        )
+
+
 class TestSetup(unittest.IsolatedAsyncioTestCase):
     async def test_setup_entry_wires_coordinator_and_platforms(self) -> None:
         hass = ha_stubs.FakeHass()
