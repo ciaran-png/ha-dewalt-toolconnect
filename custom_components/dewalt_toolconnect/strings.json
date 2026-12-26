@@ -24,7 +24,7 @@
         },
         "menu_option_descriptions": {
           "commission": "Takes about a minute. You hold the tag's button once. Gives you Find it, which blinks the tag's light.",
-          "passive_only": "Temperature, cell health and where it was last heard. You can set it up later."
+          "passive_only": "Where it was last heard and its button. Temperature and cell health stay unknown until the tag is set up. To set it up later, delete it and add it again."
         }
       },
       "setup": {
@@ -41,7 +41,7 @@
       },
       "confirm": {
         "title": "Add this tag?",
-        "description": "Home Assistant found {name}. This model shows its sensors only: temperature, cell health and where it was last heard."
+        "description": "Home Assistant found {name}. This model shows its sensors only: where it was last heard, its button and a raw battery reading."
       },
       "password": {
         "title": "Enter the tag's password",
