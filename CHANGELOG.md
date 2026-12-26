@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.3.5, 2026-12-26
 
 - **Temperature stays in your own unit after a restart.** With Home Assistant set to °C, the temperature came back in °F after each restart of Home Assistant.
 - The setup screens no longer promise temperature and cell health for models that do not report them, or for a new tag that is only added for its sensors. They stay unknown until such a tag is set up.

@@ -34,5 +34,5 @@
   "requirements": [
     "bleak-retry-connector>=4.6.0"
   ],
-  "version": "0.3.4"
+  "version": "0.3.5"
 }
