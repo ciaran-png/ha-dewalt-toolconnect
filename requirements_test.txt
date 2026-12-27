@@ -1,4 +1,4 @@
-# Runs the tests on a real Home Assistant core with all Bluetooth faked. Pins match that release.
+# Home Assistant is here for tests/test_real_ha.py; the other tests use tests/ha_stubs.py. Pins match that release.
 homeassistant==2026.12.2
 pytest==9.2.0
 pytest-asyncio==1.5.0

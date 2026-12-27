@@ -166,11 +166,11 @@ The repository holds no DeWalt source code, firmware or app binaries. DeWalt's o
 
 ```bash
 pip install -r requirements_test.txt
-PYTHONPATH=.:tests python -m unittest discover -s tests
+DEWALT_HA_PYTHON="$(which python)" PYTHONPATH=.:tests python -m unittest discover -s tests
 PYTHONPATH=.:tests pytest -q tests/test_card_setup.py
 ```
 
-These are the commands CI runs, on Python 3.14. The tests use light stand-ins in `tests/ha_stubs.py` instead of Home Assistant itself. `tests/test_real_ha.py` is skipped unless `DEWALT_HA_PYTHON` is set to a Python that has Home Assistant installed. `requirements_test.txt` installs it, so the Python you ran `pip` with will do. `tests/test_card_js.py` runs the card in Node.js and is skipped when `node` is not installed.
+These are the commands CI runs, on Python 3.14. The tests use light stand-ins in `tests/ha_stubs.py` instead of Home Assistant itself, except `tests/test_real_ha.py`, which loads the integration on the Home Assistant version pinned in `requirements_test.txt`. It uses the Python named in `DEWALT_HA_PYTHON` and is skipped when that is not set. `tests/test_card_js.py` runs the card in Node.js and is skipped when `node` is not installed.
 
 Please do not commit real tag MAC addresses, serial numbers or passwords.
 

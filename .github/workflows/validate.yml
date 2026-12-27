@@ -39,7 +39,7 @@ jobs:
         run: pip install -r requirements_test.txt
       - name: Run the tests
         run: |
-          PYTHONPATH=.:tests python -m unittest discover -s tests
+          DEWALT_HA_PYTHON="$(which python)" PYTHONPATH=.:tests python -m unittest discover -s tests
           PYTHONPATH=.:tests pytest -q tests/test_card_setup.py
       - name: Run the privacy audit
         run: python scripts/audit_no_secrets.py
