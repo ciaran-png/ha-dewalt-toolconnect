@@ -170,7 +170,7 @@ DEWALT_HA_PYTHON="$(which python)" PYTHONPATH=.:tests python -m unittest discove
 PYTHONPATH=.:tests pytest -q tests/test_card_setup.py
 ```
 
-These are the commands CI runs, on Python 3.14. The tests use light stand-ins in `tests/ha_stubs.py` instead of Home Assistant itself, except `tests/test_real_ha.py`, which loads the integration on the Home Assistant version pinned in `requirements_test.txt`. It uses the Python named in `DEWALT_HA_PYTHON` and is skipped when that is not set. `tests/test_card_js.py` runs the card in Node.js and is skipped when `node` is not installed.
+These are the commands CI runs, on Python 3.14. The tests use light stand-ins in `tests/ha_stubs.py` instead of Home Assistant itself, except `tests/test_real_ha.py`, which imports the integration's main modules on the Home Assistant version pinned in `requirements_test.txt` and checks that the Home Assistant Bluetooth and config entry APIs they use exist and that two small form schemas accept sample values. It uses the Python named in `DEWALT_HA_PYTHON` and is skipped when that is not set. `tests/test_card_js.py` runs the card in Node.js and is skipped when `node` is not installed.
 
 Please do not commit real tag MAC addresses, serial numbers or passwords.
 
